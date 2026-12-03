@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login Petugas - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=2">
+  <title>Login Petugas &amp; Konselor - UPA BK UTM</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=6">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -12,7 +12,7 @@
     <div class="inner">
       <a class="brand" href="/">
         <img class="brand-logo" src="/static/img/logo.jpg" alt="Logo UPA BK UTM">
-        <div><strong>UPA BK UTM</strong><span>Akses Petugas/Admin</span></div>
+        <div><strong>UPA BK UTM</strong><span>Akses Petugas / Admin / Konselor</span></div>
       </a>
       <nav class="top-nav"><a href="/">Beranda</a></nav>
     </div>
@@ -20,19 +20,26 @@
 
   <main>
     <div class="chat-shell" style="max-width:460px;">
-      <h2 class="section">Masuk Petugas/Admin</h2>
-      <p class="sub">Halaman ini hanya untuk petugas UPA BK yang berwenang.</p>
+      <h2 class="section">Masuk Petugas / Konselor</h2>
+      <p class="sub">
+        Gunakan username atau email terdaftar. Halaman ini hanya untuk petugas
+        UPA BK yang berwenang.
+      </p>
 
       <div id="error-banner" class="banner danger hidden"></div>
 
       <form id="login-form" class="card" novalidate>
         <div class="field">
-          <label for="username">Username</label>
+          <label for="username">Username atau Email</label>
           <input type="text" id="username" autocomplete="username" required>
         </div>
         <div class="field">
-          <label for="password">Password</label>
-          <input type="password" id="password" autocomplete="current-password" required>
+          <label for="password">Kata Sandi</label>
+          <div class="pass-wrap">
+            <input type="password" id="password" autocomplete="current-password" required>
+            <button type="button" class="btn ghost small" id="toggle-pass"
+              aria-label="Tampilkan atau sembunyikan kata sandi">Tampilkan</button>
+          </div>
         </div>
         <div class="actions-row">
           <button type="submit" class="btn" id="login-btn">Masuk</button>
@@ -42,21 +49,22 @@
         </p>
       </form>
 
-      <!-- ===================== Reset sandi via OTP WhatsApp ===================== -->
+      <!-- ===================== Reset sandi via OTP email/WhatsApp ===================== -->
       <div id="reset-panel" class="card hidden" style="margin-top:16px;">
-        <h3 style="margin:0 0 6px;">Reset Kata Sandi</h3>
+        <h3 style="margin:0 0 6px;">Lupa Kata Sandi</h3>
         <p class="sub">
-          Kode verifikasi akan dikirim melalui WhatsApp ke nomor yang terdaftar
-          pada akun Anda. Hubungi administrator utama bila nomor Anda belum terdaftar.
+          Masukkan email (atau username) terdaftar. Kode verifikasi (OTP) akan dikirim
+          ke email Anda; bila email belum terdaftar, dikirim via WhatsApp. Kode berlaku
+          terbatas dan hanya dapat dipakai satu kali.
         </p>
 
         <div id="reset-step1">
           <div class="field">
-            <label for="r-username">Username</label>
+            <label for="r-username">Email / Username</label>
             <input type="text" id="r-username" autocomplete="username">
           </div>
           <div class="actions-row">
-            <button type="button" class="btn" id="r-send">Kirim kode via WhatsApp</button>
+            <button type="button" class="btn" id="r-send">Kirim Kode Verifikasi</button>
           </div>
         </div>
 
@@ -86,20 +94,30 @@
   </main>
 
   <footer class="site-footer">
-    <div class="inner"><div>UPA BK UTM - Layanan Konseling Mahasiswa (prototipe pengembangan)</div></div>
+    <div class="inner"><div>UPA BK UTM - Layanan Konseling Mahasiswa</div></div>
   </footer>
 
   <script>
-    // Jika sudah login, langsung ke dashboard.
-    if (localStorage.getItem("upa_admin_token")) { location.href = "/admin-dashboard.html"; }
+    // Jika sudah login, langsung ke dashboard sesuai role tersimpan.
+    (function () {
+      const t = localStorage.getItem("upa_admin_token");
+      const role = localStorage.getItem("upa_admin_role");
+      if (t) { location.href = role === "konselor" ? "/konselor.html" : "/admin-dashboard.html"; }
+    })();
 
-    // ---------- util pesan form (mencolok: merah gagal / hijau sukses) ----------
     function setMsg(el, text, type) {
       if (!el) return;
       el.textContent = text;
       el.className = "form-msg show " + (type || "info");
     }
-    function clearMsg(el) { if (el) { el.textContent = ""; el.className = "form-msg"; } }
+
+    // ---------- tampilkan/sembunyikan kata sandi ----------
+    const passInput = document.getElementById("password");
+    document.getElementById("toggle-pass").addEventListener("click", () => {
+      const terlihat = passInput.type === "text";
+      passInput.type = terlihat ? "password" : "text";
+      document.getElementById("toggle-pass").textContent = terlihat ? "Tampilkan" : "Sembunyikan";
+    });
 
     // ---------- login ----------
     document.getElementById("login-form").addEventListener("submit", async (e) => {
@@ -118,106 +136,93 @@
           }),
         });
         const data = await res.json();
-        if (!res.ok) { throw new Error(data.detail || "Login gagal."); }
+        if (!res.ok) {
+          banner.textContent = data.detail || "Login gagal.";
+          banner.classList.remove("hidden");
+          return;
+        }
         localStorage.setItem("upa_admin_token", data.access_token);
-        localStorage.setItem("upa_admin_name", data.username);
-        location.href = "/admin-dashboard.html";
+        localStorage.setItem("upa_admin_name", data.nama_lengkap || data.username);
+        localStorage.setItem("upa_admin_role", data.role);
+        location.href = data.dashboard || "/admin-dashboard.html";
       } catch (err) {
-        banner.textContent = err.message;
+        banner.textContent = "Tidak dapat terhubung ke server.";
         banner.classList.remove("hidden");
       } finally {
         btn.disabled = false;
       }
     });
 
-    // ---------- lupa kata sandi (OTP via WhatsApp) ----------
+    // ---------- lupa kata sandi ----------
     const resetPanel = document.getElementById("reset-panel");
     const step1 = document.getElementById("reset-step1");
     const step2 = document.getElementById("reset-step2");
     const rMsg = document.getElementById("r-msg");
-    const rDev = document.getElementById("r-devcode");
-    let resetUsername = "";
+    const devCode = document.getElementById("r-devcode");
+    let resetIdent = "";
 
     document.getElementById("forgot-link").addEventListener("click", (e) => {
       e.preventDefault();
       resetPanel.classList.remove("hidden");
-      step1.classList.remove("hidden");
-      step2.classList.add("hidden");
-      clearMsg(rMsg); clearMsg(rDev);
-      document.getElementById("r-username").focus();
+      document.getElementById("login-form").classList.add("hidden");
     });
-
     document.getElementById("r-back").addEventListener("click", (e) => {
       e.preventDefault();
       resetPanel.classList.add("hidden");
+      document.getElementById("login-form").classList.remove("hidden");
       step1.classList.remove("hidden");
       step2.classList.add("hidden");
-      clearMsg(rMsg); clearMsg(rDev);
+      devCode.textContent = "";
     });
 
-    // Langkah 1: minta kode OTP.
     document.getElementById("r-send").addEventListener("click", async () => {
+      resetIdent = document.getElementById("r-username").value.trim();
+      if (!resetIdent) { setMsg(rMsg, "Isi email/username terdaftar Anda.", "error"); return; }
       const btn = document.getElementById("r-send");
-      const username = document.getElementById("r-username").value.trim();
-      clearMsg(rMsg); clearMsg(rDev);
-      if (!username) { setMsg(rMsg, "Isi dulu username akun Anda.", "err"); return; }
       btn.disabled = true;
-      setMsg(rMsg, "Mengirim kode ke WhatsApp terdaftar...", "info");
+      setMsg(rMsg, "Mengirim kode...", "info");
       try {
         const res = await fetch("/api/admin/forgot-password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username }),
+          body: JSON.stringify({ username: resetIdent }),
         });
         const data = await res.json();
-        if (!res.ok) { throw new Error(data.detail || "Gagal mengirim kode."); }
+        if (!res.ok) { setMsg(rMsg, data.detail || "Gagal mengirim kode.", "error"); return; }
         setMsg(rMsg, data.pesan || "Kode telah dikirim.", "ok");
-        resetUsername = username;
         if (data.debug_code) {
-          // HANYA muncul pada mode pengembangan (belum ada gateway WhatsApp).
-          setMsg(rDev, "Mode pengembangan (tanpa gateway WA) - kode Anda: " + data.debug_code, "info");
+          devCode.textContent = "Mode demo - kode Anda: " + data.debug_code;
         }
         step1.classList.add("hidden");
         step2.classList.remove("hidden");
-        document.getElementById("r-kode").focus();
       } catch (err) {
-        setMsg(rMsg, "Gagal: " + err.message, "err");
+        setMsg(rMsg, "Tidak dapat terhubung ke server.", "error");
       } finally {
         btn.disabled = false;
       }
     });
 
-    // Langkah 2: verifikasi kode + sandi baru.
     document.getElementById("r-save").addEventListener("click", async () => {
-      const btn = document.getElementById("r-save");
       const kode = document.getElementById("r-kode").value.trim();
       const p1 = document.getElementById("r-pass").value;
       const p2 = document.getElementById("r-pass2").value;
-      clearMsg(rMsg);
-      if (!/^[0-9]{6}$/.test(kode)) { setMsg(rMsg, "Kode verifikasi harus 6 angka.", "err"); return; }
-      if (p1.length < 8) { setMsg(rMsg, "Kata sandi baru minimal 8 karakter.", "err"); return; }
-      if (p1 !== p2) { setMsg(rMsg, "Ulangi kata sandi tidak sama.", "err"); return; }
+      if (!/^\d{6}$/.test(kode)) { setMsg(rMsg, "Kode harus 6 digit angka.", "error"); return; }
+      if (p1.length < 8) { setMsg(rMsg, "Kata sandi baru minimal 8 karakter.", "error"); return; }
+      if (p1 !== p2) { setMsg(rMsg, "Ulangi kata sandi tidak sama.", "error"); return; }
+      const btn = document.getElementById("r-save");
       btn.disabled = true;
-      setMsg(rMsg, "Menyimpan kata sandi baru...", "info");
       try {
         const res = await fetch("/api/admin/reset-password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: resetUsername, kode, password_baru: p1 }),
+          body: JSON.stringify({ username: resetIdent, kode: kode, password_baru: p1 }),
         });
         const data = await res.json();
-        if (!res.ok) { throw new Error(data.detail || "Gagal menyimpan."); }
-        setMsg(rMsg, data.pesan || "Kata sandi berhasil diubah. Silakan login.", "ok");
-        document.getElementById("username").value = resetUsername;
-        setTimeout(() => {
-          resetPanel.classList.add("hidden");
-          step1.classList.remove("hidden");
-          step2.classList.add("hidden");
-          clearMsg(rMsg); clearMsg(rDev);
-          document.getElementById("password").focus();
-        }, 1800);
+        if (!res.ok) { setMsg(rMsg, data.detail || "Gagal menyimpan kata sandi.", "error"); return; }
+        setMsg(rMsg, "Kata sandi berhasil diubah. Silakan login kembali.", "ok");
+        setTimeout(() => location.reload(), 1500);
       } catch (err) {
-        setMsg(rMsg, "Gagal: " + err.message, "err");
+        setMsg(rMsg, "Tidak dapat terhubung ke server.", "error");
       } finally {
         btn.disabled = false;
       }

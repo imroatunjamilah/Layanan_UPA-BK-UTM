@@ -4,22 +4,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Skrining DASS-21 - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=2">
+  <link rel="stylesheet" href="/static/css/style.css?v=8">
+  <link rel="stylesheet" href="/static/css/dass21.css?v=1">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
-<body>
+<body class="dass21-page">
   <header class="site-header">
     <div class="inner">
       <a class="brand" href="/">
         <img class="brand-logo" src="/static/img/logo.jpg" alt="Logo UPA BK UTM">
         <div><strong>UPA BK UTM</strong><span>Skrining DASS-21</span></div>
       </a>
-      <nav class="top-nav"><a href="/">Beranda</a></nav>
+      <nav class="top-nav">
+        <label class="lumi-motion-toggle" title="Kurangi animasi">
+          <input type="checkbox" id="reduced-motion-toggle"> Animasi minimal
+        </label>
+        <a href="/">Beranda</a>
+      </nav>
     </div>
   </header>
 
   <main>
-    <div class="chat-shell">
+    <div class="chat-shell dass-shell">
       <div id="need-register" class="card hidden">
         <div class="banner warn">
           <strong>Silakan daftar terlebih dahulu.</strong> Skrining terhubung dengan pendaftaran layanan Anda.
@@ -28,34 +34,69 @@
       </div>
 
       <div id="quiz-wrapper" class="hidden">
-        <h2 class="section">Skrining DASS-21</h2>
-        <p class="sub" id="intro-text"></p>
-
-        <div class="banner info">
-          <strong>Privasi Anda dijaga.</strong>
-          Hasil skrining tidak ditampilkan kepada mahasiswa - hanya ditinjau oleh petugas UPA BK.
-        </div>
-
-        <div id="error-banner" class="banner danger hidden"></div>
-
-        <form id="quiz-form" class="card">
-          <div id="questions"></div>
-          <div class="actions-row">
-            <button type="submit" class="btn" id="submit-btn">Kirim Jawaban Skrining</button>
+        <!-- Tahap 1 & 2: sambutan + instruksi -->
+        <section id="stage-intro" class="dass-stage">
+          <div class="lumi-row">
+            <div id="lumi-intro" class="lumi-slot lumi-lg"></div>
+            <div class="lumi-bubble" id="intro-bubble">
+              <p id="intro-teks"></p>
+            </div>
           </div>
-        </form>
+          <div class="banner info dass-privasi">
+            <strong>Privasi Anda dijaga.</strong>
+            Hasil skrining tidak ditampilkan kepada mahasiswa - hanya ditinjau oleh petugas UPA BK.
+          </div>
+          <div class="actions-row dass-center">
+            <button class="btn dass-btn" id="intro-next">Mulai Skrining</button>
+          </div>
+        </section>
 
-        <div id="done-panel" class="card hidden">
-          <div class="banner ok">
-            <strong>Terima kasih!</strong> Jawaban skrining Anda telah tersimpan dan akan
-            ditinjau oleh petugas UPA BK. Sesuai kebijakan layanan, hasil tidak ditampilkan
-            kepada mahasiswa.
+        <!-- Tahap 3: pengerjaan per pertanyaan -->
+        <section id="stage-quiz" class="dass-stage hidden">
+          <div class="dass-progress-wrap">
+            <div class="dass-progress-text" id="progress-text">Pertanyaan 1 dari 21</div>
+            <div class="dass-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="21" aria-valuenow="0" id="progress-bar">
+              <div class="dass-progress-fill" id="progress-fill"></div>
+            </div>
           </div>
-          <p>Anda sekarang dapat melanjutkan ke ruang obrolan untuk bercerita lebih lanjut.</p>
-          <div class="actions-row">
-            <a class="btn" href="/chatbot.html">Lanjut ke Ruang Obrolan</a>
+
+          <div class="dass-qcard" id="q-card">
+            <div class="lumi-row lumi-row-sm">
+              <div id="lumi-quiz" class="lumi-slot lumi-sm"></div>
+              <div class="lumi-bubble lumi-bubble-sm" id="quiz-dialog">Silakan pilih jawaban yang paling sesuai.</div>
+            </div>
+            <p class="dass-qno" id="q-no"></p>
+            <h2 class="dass-qtext" id="q-text"></h2>
+            <div class="dass-options" id="q-options"></div>
+            <div id="error-banner" class="banner danger hidden" style="margin-top:10px;"></div>
+            <div class="actions-row dass-nav">
+              <button class="btn ghost" id="q-back" type="button">&larr; Kembali</button>
+              <button class="btn dass-btn" id="q-next" type="button" disabled>Selanjutnya &rarr;</button>
+              <button class="btn dass-btn hidden" id="q-submit" type="button">Kirim Jawaban</button>
+            </div>
           </div>
-        </div>
+        </section>
+
+        <!-- Tahap 4: penyelesaian -->
+        <section id="stage-done" class="dass-stage hidden">
+          <div class="lumi-row">
+            <div id="lumi-done" class="lumi-slot lumi-lg"></div>
+            <div class="lumi-bubble">
+              <p id="done-teks"></p>
+            </div>
+          </div>
+          <div class="card dass-done-card">
+            <div class="banner ok">
+              <strong>Terima kasih!</strong> Jawaban skrining Anda telah tersimpan dan akan
+              ditinjau oleh petugas UPA BK. Sesuai kebijakan layanan, hasil tidak ditampilkan
+              kepada mahasiswa.
+            </div>
+            <p>Anda sekarang dapat melanjutkan ke ruang obrolan untuk bercerita lebih lanjut.</p>
+            <div class="actions-row dass-center">
+              <a class="btn" href="/chatbot.html">Lanjut ke Ruang Obrolan</a>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </main>
@@ -64,6 +105,7 @@
     <div class="inner"><div>UPA BK UTM - Layanan Konseling Mahasiswa (prototipe pengembangan)</div></div>
   </footer>
 
-  <script src="/static/js/dass21.js"></script>
+  <script src="/static/js/lumi.js?v=1"></script>
+  <script src="/static/js/dass21.js?v=2"></script>
 </body>
 </html>

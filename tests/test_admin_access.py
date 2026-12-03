@@ -40,7 +40,9 @@ def test_stats_bentuk_dan_isi(client, db, admin_headers):
     assert data["total_skrining_dass21"] == 1
     assert data["per_status"]["menunggu_ditinjau"] == 1
     assert set(data["per_status"]) == {
-        "menunggu_ditinjau", "sedang_diproses", "dijadwalkan", "selesai", "perlu_ditinjau_segera",
+        "menunggu_ditinjau", "menunggu_penjadwalan", "sedang_diproses", "dijadwalkan",
+        "sedang_berlangsung", "selesai", "perlu_tindak_lanjut", "perlu_ditinjau_segera",
+        "dibatalkan",
     }
 
 

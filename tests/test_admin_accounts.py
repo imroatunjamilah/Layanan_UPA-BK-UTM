@@ -42,10 +42,13 @@ def _give_wa(db, username: str = "admin", wa: str = "6281234567890") -> None:
 
 # ------------------------------------------------------- pembuatan akun admin
 def test_create_admin_requires_profile(client, admin_headers):
-    res = _create(client, admin_headers, nim="")  # NIM kosong -> ditolak validasi
+    # Nama kosong ditolak (wajib). NIM/fakultas kini opsional (berlaku utk
+    # pengelola konten), sesuai spesifikasi revisi v2.
+    res = _create(client, admin_headers, nama_lengkap="")
     assert res.status_code == 422
-    res = _create(client, admin_headers, fakultas="")  # fakultas kosong -> ditolak
-    assert res.status_code == 422
+    res = _create(client, admin_headers, role="pengelola_konten", nim="", fakultas="")
+    assert res.status_code == 201, res.text
+    assert res.json()["role_label"] == "Pengelola Konten"
 
 
 def test_create_admin_invalid_whatsapp(client, admin_headers):

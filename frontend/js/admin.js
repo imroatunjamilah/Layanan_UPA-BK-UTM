@@ -1,24 +1,25 @@
-/* Dashboard admin - UPA BK UTM */
+/* Dashboard admin v2 - UPA BK UTM
+   Bagian 1: router, dashboard, antrean & penjadwalan, kalender, pengingat,
+   data pengguna + detail kasus, petugas tanpa akun. */
 (function () {
   const token = localStorage.getItem("upa_admin_token");
   if (!token) { location.href = "/admin-login.html"; return; }
 
-  const STATUS_CLASS = {
-    menunggu_ditinjau: "st-menunggu",
-    sedang_diproses: "st-proses",
-    dijadwalkan: "st-jadwal",
-    selesai: "st-selesai",
-    perlu_ditinjau_segera: "st-urgent",
-  };
   const STATUS_LABELS = {
-    menunggu_ditinjau: "Menunggu Ditinjau",
+    menunggu_ditinjau: "Menunggu Peninjauan",
+    menunggu_penjadwalan: "Menunggu Penjadwalan",
     sedang_diproses: "Sedang Diproses",
-    dijadwalkan: "Dijadwalkan",
+    dijadwalkan: "Terjadwal",
+    sedang_berlangsung: "Sedang Berlangsung",
     selesai: "Selesai",
-    perlu_ditinjau_segera: "Perlu Ditinjau Segera",
+    perlu_tindak_lanjut: "Membutuhkan Tindak Lanjut",
+    perlu_ditinjau_segera: "Urgent (Krisis)",
+    dibatalkan: "Dibatalkan",
   };
   const STATUS_ORDER = [
-    "perlu_ditinjau_segera", "menunggu_ditinjau", "sedang_diproses", "dijadwalkan", "selesai",
+    "perlu_ditinjau_segera", "menunggu_ditinjau", "menunggu_penjadwalan",
+    "sedang_diproses", "dijadwalkan", "sedang_berlangsung", "selesai",
+    "perlu_tindak_lanjut", "dibatalkan",
   ];
   const JADWAL_STATUS_LABEL = {
     terjadwal: "Terjadwal", selesai: "Selesai", dibatalkan: "Dibatalkan", ditunda: "Ditunda",
@@ -27,128 +28,267 @@
     terjadwal: "st-jadwal", selesai: "st-selesai", dibatalkan: "st-menunggu", ditunda: "st-proses",
   };
   const URGENSI_BADGE = {
-    darurat: '<span class="badge urg-badge-darurat">DARURAT</span>',
+    darurat: '<span class="badge urg-badge-darurat">URGENT</span>',
     tinggi: '<span class="badge urg-badge-tinggi">TINGGI</span>',
     normal: '<span class="badge urg-badge-normal">NORMAL</span>',
   };
-  let page = 1;
-  let petugasList = [];
-  let weekAnchor = null;   // tanggal acuan (ISO) minggu yang sedang ditampilkan
-  let monthAnchor = null;  // "YYYY-MM" bulan yang sedang ditampilkan
-  let schedView = "minggu"; // tampilan kalender aktif: minggu | bulan
-  let schedRegId = null;   // kasus yang sedang dijadwalkan pada modal
-  let remindData = null;   // hasil terakhir GET /schedule/reminders
-  const notifiedSesi = new Set(); // sesi yang sudah dinotifikasi browser (H-1 jam)
+  const RISIKO_BADGE = {
+    berat: '<span class="badge urg-badge-darurat">Risiko Berat</span>',
+    sedang: '<span class="badge urg-badge-tinggi">Risiko Sedang</span>',
+    ringan: '<span class="badge urg-badge-normal">Risiko Ringan</span>',
+    belum_skrining: '<span class="badge st-menunggu">Belum Skrining</span>',
+  };
 
-  function escapeHtml(s) {
-    return String(s ?? "").replace(/[&<>"']/g, (c) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-    }[c]));
-  }
+  // ---- state bersama lintas modul ----
+  const state = {
+    role: localStorage.getItem("upa_admin_role") || "admin",
+    page: 1,
+    petugasList: [],
+    konselorList: [],
+    mediaList: [],
+    berandaData: null,
+    weekAnchor: null,
+    monthAnchor: null,
+    schedView: "minggu",
+    schedRegId: null,
+    remindData: null,
+    antreanKategori: "reguler",
+    notifiedSesi: new Set(),
+    loaders: {},     // menu -> fn
+    editAdminId: null,
+  };
 
-  function fmtDate(iso) {
-    if (!iso) return "-";
-    try {
-      return new Date(iso).toLocaleString("id-ID", {
-        timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short",
-      });
-    } catch (e) { return iso; }
-  }
+  const refreshers = [];
+  function refreshAll() { refreshers.forEach((f) => { try { f(); } catch (e) { /* lanjut */ } }); }
 
-  // Pesan status form: tampil mencolok (merah = gagal, hijau = sukses)
-  // agar validasi/galat tidak terlihat seperti tombol yang tidak berfungsi.
+  window.UPA_A = {
+    state, STATUS_LABELS, STATUS_ORDER, JADWAL_STATUS_LABEL, JADWAL_BADGE_CLASS,
+    URGENSI_BADGE, RISIKO_BADGE, refreshers, refreshAll,
+    registerLoader(menu, fn) { state.loaders[menu] = fn; },
+    startRouter: router,
+    setStatusOptions(selectEl, includeAll) {
+      selectEl.innerHTML = (includeAll ? '<option value="">Semua status</option>' : "") +
+        STATUS_ORDER.map((s) => `<option value="${s}">${STATUS_LABELS[s]}</option>`).join("");
+    },
+    openDetail: (id) => openDetail(id),
+    openSchedModal: (id) => openSchedModal(id),
+    escapeHtml: upa.escapeHtml,
+  };
+
+  const esc = upa.escapeHtml;
+  const fmtDate = upa.fmtDate;
   function setMsg(el, text, type) {
     if (!el) return;
     el.textContent = text;
-    el.className = "form-msg show " + (type || "info");
+    el.className = "form-msg show " + (type === "err" ? "error" : type || "info");
   }
 
-  async function api(path, opts = {}) {
-    const res = await fetch(path, {
-      ...opts,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + token,
-        ...(opts.headers || {}),
-      },
+  // ---------- RBAC tampilan menu ----------
+  function applyRoleMenus() {
+    document.querySelectorAll(".sidebar a[data-role]").forEach((a) => {
+      if (a.dataset.role !== state.role) a.classList.add("hidden");
     });
-    if (res.status === 401) {
-      localStorage.removeItem("upa_admin_token");
-      location.href = "/admin-login.html";
-      throw new Error("Sesi berakhir, silakan login ulang.");
+    if (state.role === "pengelola_konten") {
+      ["dashboard", "antrean", "pengguna", "konselor", "laporan", "tindaklanjut", "statistik", "ekspor"]
+        .forEach((m) => {
+          const a = document.querySelector(`.sidebar a[data-menu="${m}"]`);
+          if (a) a.classList.add("hidden");
+        });
+      document.getElementById("audit-card").classList.add("hidden");
     }
-    return res;
+    if (state.role === "admin_layanan") {
+      // boleh semua kecuali manajemen admin; audit log khusus super admin
+      const a = document.querySelector('.sidebar a[data-menu="admin"]');
+      if (a) a.classList.add("hidden");
+      document.getElementById("audit-card").classList.add("hidden");
+    }
   }
 
-  // ---------- profil & logout ----------
-  api("/api/admin/me").then((r) => r.json()).then((u) => {
-    document.getElementById("admin-name").textContent =
-      "Halo, " + (u.nama_lengkap || u.username);
-  }).catch(() => {});
-
-  document.getElementById("logout-btn").addEventListener("click", async () => {
-    try { await api("/api/admin/logout", { method: "POST" }); } catch (e) { /* abaikan */ }
-    localStorage.removeItem("upa_admin_token");
-    localStorage.removeItem("upa_admin_name");
-    location.href = "/admin-login.html";
-  });
-
-  // ---------- statistik ----------
-  async function loadStats() {
-    try {
-      const res = await api("/api/admin/stats");
-      const s = await res.json();
-      const cards = [
-        { num: s.total_registrasi, lbl: "Total pendaftaran" },
-        { num: s.total_skrining_dass21, lbl: "Skrining DASS-21 terisi" },
-        { num: s.total_percakapan, lbl: "Sesi obrolan" },
-        { num: s.total_pesan, lbl: "Total pesan" },
-        { num: s.perlu_ditinjau_segera, lbl: "Perlu ditinjau segera", urgent: true },
-      ];
-      const grid = document.getElementById("stats-grid");
-      grid.innerHTML = cards.map((c) =>
-        `<div class="stat-card${c.urgent ? " urgent" : ""}">
-           <div class="num">${c.num}</div><div class="lbl">${c.lbl}</div>
-         </div>`).join("")
-        + `<div class="stat-card" style="grid-column:1/-1;">
-             <div class="lbl" style="margin-bottom:4px;">Per status: ${
-               Object.entries(s.per_status).map(([k, v]) => `${STATUS_LABELS[k] || k}: <strong>${v}</strong>`).join(" &nbsp;|&nbsp; ")
-             }</div>
-             <div class="lbl">Per layanan: ${
-               Object.entries(s.per_jenis_layanan).map(([k, v]) => `${escapeHtml(k)}: <strong>${v}</strong>`).join(" &nbsp;|&nbsp; ")
-             }</div>
-             <div class="lbl">Kasus per petugas: ${
-               Object.keys(s.per_petugas || {}).length
-                 ? Object.entries(s.per_petugas).map(([k, v]) => `${escapeHtml(k)}: <strong>${v}</strong>`).join(" &nbsp;|&nbsp; ")
-                 : "-"
-             }</div>
-           </div>`;
-    } catch (e) { /* sudah ditangani api() */ }
-  }
-
-  // ---------- opsi filter layanan ----------
-  fetch("/api/registrations/options").then((r) => r.json()).then((d) => {
-    const sel = document.getElementById("f-layanan");
-    d.jenis_layanan.forEach((j) => {
-      const o = document.createElement("option");
-      o.value = j; o.textContent = j;
-      sel.appendChild(o);
+  // ---------- router hash ----------
+  function router() {
+    let hash = (location.hash || "#dashboard").slice(1);
+    const link = document.querySelector(`.sidebar a[data-menu="${hash}"]`);
+    if (!link || link.classList.contains("hidden")) hash = state.role === "pengelola_konten" ? "beranda" : "dashboard";
+    document.querySelectorAll(".menu-panel").forEach((p) => p.classList.add("hidden"));
+    const panel = document.getElementById("menu-" + hash);
+    if (panel) panel.classList.remove("hidden");
+    document.querySelectorAll(".sidebar a.side-link").forEach((a) => {
+      a.classList.toggle("active", a.dataset.menu === hash);
     });
-  });
+    const loader = state.loaders[hash];
+    if (loader) loader();
+  }
+  window.addEventListener("hashchange", router);
 
-  // ---------- jadwal mingguan (kalender WIB) ----------
+  // ---------- sesi & header ----------
+  async function boot() {
+    try {
+      const me = await upa.api("/api/admin/me");
+      document.getElementById("admin-name").textContent =
+        (me.nama_lengkap || me.username) + " - " + (me.role_label || me.role);
+      state.role = me.role;
+      localStorage.setItem("upa_admin_role", me.role);
+    } catch (e) { return; }
+    applyRoleMenus();
+    document.getElementById("logout-btn").addEventListener("click", async () => {
+      try { await fetch("/api/admin/logout", { method: "POST" }); } catch (e) { /* abaikan */ }
+      localStorage.removeItem("upa_admin_token");
+      localStorage.removeItem("upa_admin_name");
+      localStorage.removeItem("upa_admin_role");
+      location.href = "/admin-login.html";
+    });
+    document.getElementById("detail-close").addEventListener("click", () =>
+      document.getElementById("detail-backdrop").classList.add("hidden"));
+    document.getElementById("detail-backdrop").addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) e.currentTarget.classList.add("hidden");
+    });
+  }
+
+  // ============================================================
+  // 1. DASHBOARD
+  // ============================================================
+  async function loadDashboard() {
+    try {
+      const d = await upa.api("/api/admin/dashboard");
+      const risiko = d.per_tingkat_risiko;
+      const cards = [
+        { num: d.total_pengguna, lbl: "Total pengguna terdaftar" },
+        { num: `${d.total_mahasiswa} / ${d.total_dosen}`, lbl: "Mahasiswa / Dosen" },
+        { num: d.total_permintaan_konseling, lbl: "Permintaan konseling" },
+        { num: d.antrean_aktif, lbl: "Antrean aktif" },
+        { num: d.konseling_selesai, lbl: "Konseling selesai" },
+        { num: d.perlu_tindak_lanjut, lbl: "Perlu tindak lanjut", urgent: d.perlu_tindak_lanjut > 0 },
+        { num: d.jadwal_hari_ini, lbl: "Jadwal hari ini" },
+        { num: d.jadwal_mendatang, lbl: "Jadwal mendatang" },
+      ];
+      document.getElementById("dash-stats").innerHTML = cards.map((c) =>
+        `<div class="stat-card${c.urgent ? " urgent" : ""}">
+           <div class="num">${c.num}</div><div class="lbl">${c.lbl}</div></div>`).join("")
+        + `<div class="stat-card" style="grid-column:1/-1;">
+             <div class="lbl">Tingkat risiko: Ringan <strong>${risiko.ringan}</strong> - Sedang <strong>${risiko.sedang}</strong> - Berat <strong>${risiko.berat}</strong> - Belum skrining <strong>${risiko.belum_skrining}</strong></div>
+           </div>`;
+
+      const seri = Object.entries(d.grafik_per_fakultas).map(([label, jumlah]) => ({ label, jumlah }));
+      document.getElementById("dash-grafik").innerHTML =
+        seri.length ? upa.barChart(seri.slice(0, 8)) : '<p class="sub">Belum ada data pengguna.</p>';
+
+      document.getElementById("dash-jadwal").innerHTML = d.jadwal_terdekat.length
+        ? d.jadwal_terdekat.map((j) => `<div class="mini-item">
+            <strong>${esc(j.nama)}</strong> - ${esc(upa.fmtDateOnly(j.tanggal))}, ${esc(j.jam_mulai)} WIB<br>
+            <span class="sub">${esc(j.metode)}${j.lokasi ? " - " + esc(j.lokasi) : ""} - Konselor: ${esc(j.konselor || "-")}</span></div>`).join("")
+        : '<p class="sub">Belum ada jadwal mendatang.</p>';
+
+      document.getElementById("dash-antrean").innerHTML = d.antrean_prioritas.length
+        ? d.antrean_prioritas.map((it) => `<div class="mini-item">
+            ${RISIKO_BADGE[it.tingkat_risiko] || ""} <strong>${esc(it.nama)}</strong> (${esc(it.identitas)})
+            - ${esc(it.jenis_layanan)}<br>
+            <span class="sub">${esc(it.fakultas)} - ${upa.badgeStatus(it.status, it.status_label || STATUS_LABELS[it.status])}</span>
+            <button class="btn ghost small" data-open="${it.registration_id}" style="margin-top:6px;">Tinjau</button></div>`).join("")
+        : '<p class="sub">Antrean kosong. Bagus!</p>';
+
+      document.getElementById("dash-terbaru").innerHTML = d.antrean_terbaru.length
+        ? d.antrean_terbaru.map((r) => `<div class="mini-item">
+            <strong>${esc(r.nama)}</strong> - ${esc(r.fakultas)} - ${esc(r.jenis_layanan)}
+            <span class="sub" style="float:right;">${fmtDate(r.created_at)}</span></div>`).join("")
+        : '<p class="sub">Belum ada pendaftaran.</p>';
+
+      document.querySelectorAll("#menu-dashboard button[data-open]").forEach((btn) => {
+        btn.addEventListener("click", () => openDetail(Number(btn.dataset.open)));
+      });
+    } catch (e) { /* ditangani api() */ }
+  }
+  window.UPA_A.registerLoader("dashboard", loadDashboard);
+  refreshers.push(loadDashboard);
+
+  // ============================================================
+  // 2. ANTREAN & PENJADWALAN (urgent / reguler)
+  // ============================================================
+  async function loadAntrean() {
+    try {
+      const d = await upa.api("/api/admin/antrean?kategori=semua");
+      document.getElementById("q-badge-urgent").textContent = d.total_urgent;
+      document.getElementById("q-badge-reguler").textContent = d.total_reguler;
+      const items = d.items.filter((it) => state.antreanKategori === "semua"
+        || (state.antreanKategori === "urgent" ? it.tingkat_risiko === "berat" : it.tingkat_risiko !== "berat"));
+      const list = document.getElementById("antrean-list");
+      list.innerHTML = items.map((it) => `
+        <div class="queue-item urg-${it.tingkat_risiko === "berat" ? "darurat" : it.tingkat_risiko === "sedang" ? "tinggi" : "normal"}">
+          <div class="q-main">
+            <div class="q-title">${RISIKO_BADGE[it.tingkat_risiko] || ""}
+              ${URGENSI_BADGE[it.urgensi_override] ? URGENSI_BADGE[it.urgensi_override] : ""}
+              <strong>${esc(it.nama)}</strong> <span class="q-nim">(${esc(it.identitas)})</span></div>
+            <div class="q-meta">
+              ${esc(it.fakultas)}${it.program_studi ? " - " + esc(it.program_studi) : ""} - Daftar: ${fmtDate(it.tanggal_daftar)} -
+              Layanan: ${esc(it.jenis_layanan)} - Status: ${upa.badgeStatus(it.status, it.status_label)} -
+              ${it.konselor ? `Konselor: ${esc(it.konselor.nama)}` : "Belum ada konselor"}
+              ${it.jadwal ? `- Jadwal: ${esc(it.jadwal.tanggal)} ${esc(it.jadwal.jam_mulai)} WIB` : ""}
+            </div>
+          </div>
+          <div class="q-act">
+            <button class="btn small" data-sched="${it.registration_id}">Jadwalkan</button>
+            <button class="btn ghost small" data-open="${it.registration_id}">Detail</button>
+            <button class="btn ghost small" data-prio="${it.registration_id}">Prioritas</button>
+            <button class="btn ghost small" data-tl="${it.registration_id}">Ke tindak lanjut</button>
+          </div>
+        </div>`).join("");
+      document.getElementById("antrean-empty").classList.toggle("hidden", items.length > 0);
+
+      list.querySelectorAll("button[data-sched]").forEach((b) =>
+        b.addEventListener("click", () => openSchedModal(Number(b.dataset.sched))));
+      list.querySelectorAll("button[data-open]").forEach((b) =>
+        b.addEventListener("click", () => openDetail(Number(b.dataset.open))));
+      list.querySelectorAll("button[data-prio]").forEach((b) =>
+        b.addEventListener("click", () => ubahPrioritas(Number(b.dataset.prio))));
+      list.querySelectorAll("button[data-tl]").forEach((b) =>
+        b.addEventListener("click", () => pindahTindakLanjut(Number(b.dataset.tl))));
+    } catch (e) { /* api() */ }
+  }
+
+  async function ubahPrioritas(rid) {
+    const val = prompt("Prioritas manual (darurat / tinggi / normal / kosongkan = otomatis):", "");
+    if (val === null) return;
+    const p = val.trim().toLowerCase();
+    if (p && !["darurat", "tinggi", "normal"].includes(p)) { alert("Nilai: darurat / tinggi / normal."); return; }
+    try {
+      await upa.api(`/api/admin/registrations/${rid}/prioritas`, {
+        method: "PATCH", body: JSON.stringify({ prioritas: p || null }),
+      });
+      loadAntrean();
+    } catch (e) { alert("Gagal: " + e.message); }
+  }
+
+  async function pindahTindakLanjut(rid) {
+    const catatan = prompt("Catatan tindak lanjut (opsional):", "") || null;
+    try {
+      await upa.api(`/api/admin/registrations/${rid}/tindak-lanjut`, {
+        method: "POST", body: JSON.stringify({ catatan }),
+      });
+      loadAntrean();
+    } catch (e) { alert("Gagal: " + e.message); }
+  }
+
+  document.getElementById("tab-urgent").addEventListener("click", () => {
+    state.antreanKategori = "urgent";
+    document.getElementById("tab-urgent").classList.add("active");
+    document.getElementById("tab-reguler").classList.remove("active");
+    loadAntrean();
+  });
+  document.getElementById("tab-reguler").addEventListener("click", () => {
+    state.antreanKategori = "reguler";
+    document.getElementById("tab-reguler").classList.add("active");
+    document.getElementById("tab-urgent").classList.remove("active");
+    loadAntrean();
+  });
+  window.UPA_A.registerLoader("antrean", loadAntrean);
+  refreshers.push(loadAntrean);
+
+  // ============================================================
+  // KALENDER (minggu/bulan) - port dari versi lama
+  // ============================================================
   function isoOfUTC(d) {
-    return d.getUTCFullYear() + "-" +
-      String(d.getUTCMonth() + 1).padStart(2, "0") + "-" +
-      String(d.getUTCDate()).padStart(2, "0");
+    return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
   }
-  // Tanggal hari ini menurut WIB (Asia/Jakarta, UTC+7).
   function wibTodayISO() { return isoOfUTC(new Date(Date.now() + 7 * 3600 * 1000)); }
-  function mondayOfISO(iso) {
-    const d = new Date(iso + "T00:00:00Z");
-    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); // mundur ke Senin
-    return isoOfUTC(d);
-  }
   function addDaysISO(iso, n) {
     const d = new Date(iso + "T00:00:00Z");
     d.setUTCDate(d.getUTCDate() + n);
@@ -165,61 +305,38 @@
   async function loadWeek() {
     const grid = document.getElementById("week-grid");
     const params = new URLSearchParams();
-    if (weekAnchor) params.set("start", weekAnchor);
+    if (state.weekAnchor) params.set("start", state.weekAnchor);
     const wkP = document.getElementById("wk-petugas").value;
     if (wkP) params.set("petugas_id", wkP);
     try {
-      const res = await api("/api/admin/schedule/week?" + params.toString());
-      if (!res.ok) throw new Error((await res.json()).detail || "gagal memuat");
-      const data = await res.json();
-      weekAnchor = data.start; // ternormalisasi ke Senin oleh server
+      const data = await upa.api("/api/admin/schedule/week?" + params.toString(), {}, null);
+      state.weekAnchor = data.start;
       document.getElementById("wk-label").textContent =
         `${fmtTanggalID(data.start)} s.d. ${fmtTanggalID(data.end)}` +
         (data.total_darurat > 0 ? ` - ${data.total_darurat} sesi kasus DARURAT` : "");
       document.getElementById("wk-empty").classList.toggle("hidden", data.total > 0);
-      renderWeek(data);
+      grid.innerHTML = data.days.map((d) => {
+        const items = d.items.map((it) => `
+          <div class="wk-item urg-${esc(it.urgensi || "normal")} st-${esc(it.status)}"
+               data-reg="${it.registration_id}" title="Klik untuk membuka detail kasus">
+            <div class="wk-time">${esc(it.jam_mulai)}-${esc(it.jam_selesai)} WIB</div>
+            <div class="wk-nama">${esc(it.nama || "-")}</div>
+            <div class="wk-petugas">${it.petugas ? esc(it.petugas.nama) : "tanpa konselor"}</div>
+            <div class="wk-meta">${esc(it.metode)}${it.lokasi ? " - " + esc(it.lokasi) : ""}</div>
+            <div class="wk-status">${JADWAL_STATUS_LABEL[it.status] || it.status}</div>
+          </div>`).join("");
+        return `<div class="wk-day${d.is_today ? " wk-today" : ""}">
+          <div class="wk-head"><span>${d.hari}</span><span class="wk-tanggal">${fmtTanggalID(d.tanggal)}</span></div>
+          <div class="wk-body">${items || '<div class="wk-none">Tidak ada sesi</div>'}</div></div>`;
+      }).join("");
+      grid.querySelectorAll(".wk-item").forEach((el) => {
+        el.addEventListener("click", () => openDetail(Number(el.dataset.reg)));
+      });
     } catch (e) {
-      grid.innerHTML = `<p class="sub">Gagal memuat jadwal: ${escapeHtml(e.message)}</p>`;
+      grid.innerHTML = `<p class="sub">Gagal memuat jadwal: ${esc(e.message)}</p>`;
     }
   }
 
-  function renderWeek(data) {
-    const grid = document.getElementById("week-grid");
-    grid.innerHTML = data.days.map((d) => {
-      const items = d.items.map((it) => `
-        <div class="wk-item urg-${escapeHtml(it.urgensi || "normal")} st-${escapeHtml(it.status)}"
-             data-reg="${it.registration_id}" title="Klik untuk membuka detail kasus">
-          <div class="wk-time">${escapeHtml(it.jam_mulai)}-${escapeHtml(it.jam_selesai)} WIB</div>
-          <div class="wk-nama">${escapeHtml(it.nama || "-")}</div>
-          <div class="wk-petugas">${it.petugas ? escapeHtml(it.petugas.nama) : "tanpa konselor"}</div>
-          <div class="wk-meta">${escapeHtml(it.metode)}${it.lokasi ? " - " + escapeHtml(it.lokasi) : ""}</div>
-          <div class="wk-status">${JADWAL_STATUS_LABEL[it.status] || it.status}${
-            it.followup_status === "perlu_ditinjau_segera" ? " \u2022 DARURAT" : ""}</div>
-        </div>`).join("");
-      return `<div class="wk-day${d.is_today ? " wk-today" : ""}">
-        <div class="wk-head"><span>${d.hari}</span><span class="wk-tanggal">${fmtTanggalID(d.tanggal)}</span></div>
-        <div class="wk-body">${items || '<div class="wk-none">Tidak ada sesi</div>'}</div>
-      </div>`;
-    }).join("");
-    grid.querySelectorAll(".wk-item").forEach((el) => {
-      el.addEventListener("click", () => openDetail(Number(el.dataset.reg)));
-    });
-  }
-
-  document.getElementById("wk-prev").addEventListener("click", () => {
-    weekAnchor = addDaysISO(weekAnchor || wibTodayISO(), -7); loadWeek();
-  });
-  document.getElementById("wk-next").addEventListener("click", () => {
-    weekAnchor = addDaysISO(weekAnchor || wibTodayISO(), 7); loadWeek();
-  });
-  document.getElementById("wk-today").addEventListener("click", () => {
-    weekAnchor = wibTodayISO(); loadWeek();
-  });
-  document.getElementById("wk-petugas").addEventListener("change", () => {
-    if (schedView === "minggu") loadWeek(); else loadMonth();
-  });
-
-  // ---------- jadwal bulanan (grid kalender WIB) ----------
   function monthOfISO(iso) { return iso.slice(0, 7); }
   function shiftMonth(ym, n) {
     const [y, m] = ym.split("-").map(Number);
@@ -230,51 +347,41 @@
   async function loadMonth() {
     const grid = document.getElementById("month-grid");
     const params = new URLSearchParams();
-    params.set("month", monthAnchor || monthOfISO(wibTodayISO()));
+    params.set("month", state.monthAnchor || monthOfISO(wibTodayISO()));
     const wkP = document.getElementById("wk-petugas").value;
     if (wkP) params.set("petugas_id", wkP);
     try {
-      const res = await api("/api/admin/schedule/month?" + params.toString());
-      if (!res.ok) throw new Error((await res.json()).detail || "gagal memuat");
-      const data = await res.json();
-      monthAnchor = data.month;
+      const data = await upa.api("/api/admin/schedule/month?" + params.toString(), {}, null);
+      state.monthAnchor = data.month;
       document.getElementById("mo-label").textContent =
         `${data.label} - ${data.total} sesi` +
         (data.total_darurat > 0 ? ` - ${data.total_darurat} kasus DARURAT` : "");
-      renderMonth(data);
+      const dow = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
+        .map((h) => `<div class="cal-dow">${h}</div>`).join("");
+      const weeksHtml = data.weeks.map((wk) => wk.days.map((d) => {
+        const chips = d.items.map((it) => `
+          <div class="cal-chip urg-${esc(it.urgensi || "normal")} st-${esc(it.status)}"
+               data-reg="${it.registration_id}" title="${esc(
+                 `${it.jam_mulai}-${it.jam_selesai} WIB - ${it.nama || "-"} (${it.petugas ? it.petugas.nama : "tanpa konselor"})`
+               )}">
+            <span class="cc-time">${esc(it.jam_mulai)}</span>
+            <span class="cc-nama">${esc(it.nama || "-")}</span></div>`).join("");
+        return `
+          <div class="cal-cell${d.is_today ? " cal-today" : ""}${d.in_month ? "" : " cal-out"}" data-tanggal="${d.tanggal}">
+            <div class="cal-date">${d.tanggal.slice(8)}</div>
+            <div class="cal-items">${chips || '<span class="cal-none">&nbsp;</span>'}</div></div>`;
+      }).join("")).join("");
+      grid.innerHTML = dow + weeksHtml;
+      grid.querySelectorAll(".cal-chip").forEach((el) => {
+        el.addEventListener("click", () => openDetail(Number(el.dataset.reg)));
+      });
     } catch (e) {
-      grid.innerHTML = `<p class="sub">Gagal memuat kalender: ${escapeHtml(e.message)}</p>`;
+      grid.innerHTML = `<p class="sub">Gagal memuat kalender: ${esc(e.message)}</p>`;
     }
   }
 
-  function renderMonth(data) {
-    const grid = document.getElementById("month-grid");
-    const dow = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
-      .map((h) => `<div class="cal-dow">${h}</div>`).join("");
-    const weeksHtml = data.weeks.map((wk) => wk.days.map((d) => {
-      const chips = d.items.map((it) => `
-        <div class="cal-chip urg-${escapeHtml(it.urgensi || "normal")} st-${escapeHtml(it.status)}"
-             data-reg="${it.registration_id}" title="${escapeHtml(
-               `${it.jam_mulai}-${it.jam_selesai} WIB - ${it.nama || "-"} (${it.petugas ? it.petugas.nama : "tanpa konselor"}) - ${it.metode}`
-             )}">
-          <span class="cc-time">${escapeHtml(it.jam_mulai)}</span>
-          <span class="cc-nama">${escapeHtml(it.nama || "-")}</span>
-        </div>`).join("");
-      return `
-        <div class="cal-cell${d.is_today ? " cal-today" : ""}${d.in_month ? "" : " cal-out"}"
-             data-tanggal="${d.tanggal}">
-          <div class="cal-date">${d.tanggal.slice(8)}</div>
-          <div class="cal-items">${chips || (d.items.length ? chips : '<span class="cal-none">&nbsp;</span>')}</div>
-        </div>`;
-    }).join("")).join("");
-    grid.innerHTML = dow + weeksHtml;
-    grid.querySelectorAll(".cal-chip").forEach((el) => {
-      el.addEventListener("click", () => openDetail(Number(el.dataset.reg)));
-    });
-  }
-
   function setView(v) {
-    schedView = v;
+    state.schedView = v;
     document.getElementById("view-week").classList.toggle("active", v === "minggu");
     document.getElementById("view-month").classList.toggle("active", v === "bulan");
     document.getElementById("nav-week").classList.toggle("hidden", v !== "minggu");
@@ -282,48 +389,55 @@
     document.getElementById("week-grid").classList.toggle("hidden", v !== "minggu");
     document.getElementById("month-grid").classList.toggle("hidden", v !== "bulan");
     document.getElementById("cal-legend").classList.toggle("hidden", v !== "bulan");
-    if (v === "minggu") { loadWeek(); }
-    else {
-      document.getElementById("wk-empty").classList.add("hidden");
-      loadMonth();
-    }
+    if (v === "minggu") loadWeek();
+    else { document.getElementById("wk-empty").classList.add("hidden"); loadMonth(); }
   }
   document.getElementById("view-week").addEventListener("click", () => setView("minggu"));
   document.getElementById("view-month").addEventListener("click", () => setView("bulan"));
-
+  document.getElementById("wk-prev").addEventListener("click", () => {
+    state.weekAnchor = addDaysISO(state.weekAnchor || wibTodayISO(), -7); loadWeek();
+  });
+  document.getElementById("wk-next").addEventListener("click", () => {
+    state.weekAnchor = addDaysISO(state.weekAnchor || wibTodayISO(), 7); loadWeek();
+  });
+  document.getElementById("wk-today").addEventListener("click", () => {
+    state.weekAnchor = wibTodayISO(); loadWeek();
+  });
   document.getElementById("mo-prev").addEventListener("click", () => {
-    monthAnchor = shiftMonth(monthAnchor || monthOfISO(wibTodayISO()), -1); loadMonth();
+    state.monthAnchor = shiftMonth(state.monthAnchor || monthOfISO(wibTodayISO()), -1); loadMonth();
   });
   document.getElementById("mo-next").addEventListener("click", () => {
-    monthAnchor = shiftMonth(monthAnchor || monthOfISO(wibTodayISO()), 1); loadMonth();
+    state.monthAnchor = shiftMonth(state.monthAnchor || monthOfISO(wibTodayISO()), 1); loadMonth();
   });
   document.getElementById("mo-today").addEventListener("click", () => {
-    monthAnchor = monthOfISO(wibTodayISO()); loadMonth();
+    state.monthAnchor = monthOfISO(wibTodayISO()); loadMonth();
+  });
+  document.getElementById("wk-petugas").addEventListener("change", () => {
+    if (state.schedView === "minggu") loadWeek(); else loadMonth();
   });
 
-  // ---------- pengingat sesi (lonceng dashboard) ----------
-  const PENGINGAT_LABEL = {
-    h1_hari: "H-1 hari", h1_jam: "H-1 jam", manual: "WA manual",
-  };
+  // ============================================================
+  // PENGINGAT SESI (lonceng)
+  // ============================================================
+  const PENGINGAT_LABEL = { h1_hari: "H-1 hari", h1_jam: "H-1 jam", manual: "WA manual" };
 
   async function loadReminders() {
     try {
-      const res = await api("/api/admin/schedule/reminders?days=7");
-      if (!res.ok) return;
-      remindData = await res.json();
+      state.remindData = await upa.api("/api/admin/schedule/reminders?days=7", {}, null);
       renderReminders();
-    } catch (e) { /* coba lagi pada poll berikutnya */ }
+    } catch (e) { /* coba lagi nanti */ }
   }
 
   function renderReminders() {
-    if (!remindData) return;
+    const rd = state.remindData;
+    if (!rd) return;
     const badge = document.getElementById("remind-badge");
     const list = document.getElementById("remind-list");
     const empty = document.getElementById("remind-empty");
-    badge.textContent = remindData.total_due;
-    badge.classList.toggle("hidden", remindData.total_due === 0);
-    empty.classList.toggle("hidden", remindData.total > 0);
-    list.innerHTML = remindData.items.map((it) => {
+    badge.textContent = rd.total_due;
+    badge.classList.toggle("hidden", rd.total_due === 0);
+    empty.classList.toggle("hidden", rd.total > 0);
+    list.innerHTML = rd.items.map((it) => {
       const dueBadges = (it.pengingat_due || []).map((j) =>
         `<span class="badge ${j === "h1_jam" ? "st-urgent" : "st-menunggu"}">Perlu pengingat ${PENGINGAT_LABEL[j] || j}</span>`).join(" ");
       const sentBadges = (it.pengingat_terkirim || []).map((j) =>
@@ -332,14 +446,14 @@
       const warna = waMhsOk ? "" :
         `<span class="remind-warn">WA mahasiswa belum bisa: kontak terdaftar email/kosong - lengkapi nomor di data pendaftaran.</span>`;
       return `
-      <div class="remind-item urg-${escapeHtml(it.urgensi || "normal")}" data-sid="${it.id}">
+      <div class="remind-item urg-${esc(it.urgensi || "normal")}" data-sid="${it.id}">
         <div class="ri-head">
-          <span class="ri-when">${escapeHtml(it.hari_tag)} - ${fmtTanggalID(it.tanggal)}, ${escapeHtml(it.jam_mulai)} WIB</span>
+          <span class="ri-when">${esc(it.hari_tag)} - ${fmtTanggalID(it.tanggal)}, ${esc(it.jam_mulai)} WIB</span>
           ${URGENSI_BADGE[it.urgensi] || ""}
         </div>
-        <div class="ri-body"><strong>${escapeHtml(it.nama || "-")}</strong> (${escapeHtml(it.nim || "-")})
-          - Konselor: ${it.petugas ? escapeHtml(it.petugas.nama) : "-"}
-          - ${escapeHtml(it.metode)}${it.lokasi ? " - " + escapeHtml(it.lokasi) : ""}</div>
+        <div class="ri-body"><strong>${esc(it.nama || "-")}</strong> (${esc(it.nim || "-")})
+          - Konselor: ${it.petugas ? esc(it.petugas.nama) : "-"}
+          - ${esc(it.metode)}${it.lokasi ? " - " + esc(it.lokasi) : ""}</div>
         <div class="ri-badges">${dueBadges} ${sentBadges}</div>
         <div class="ri-act">
           <button class="btn small" data-remind="${it.id}">Kirim WA pengingat</button>
@@ -364,12 +478,9 @@
   async function sendReminder(sid, btn) {
     btn.disabled = true; btn.textContent = "Mengirim...";
     try {
-      const r = await api(`/api/admin/schedule/${sid}/remind`, {
-        method: "POST",
-        body: JSON.stringify({ target: "keduanya", jenis: "manual" }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.detail || "Gagal mengirim pengingat.");
+      const data = await upa.api(`/api/admin/schedule/${sid}/remind`, {
+        method: "POST", body: JSON.stringify({ target: "keduanya", jenis: "manual" }),
+      }, null);
       const gagal = (data.hasil || []).filter((h) => h.status === "gagal");
       if (gagal.length) {
         alert("Sebagian pengingat gagal dikirim:\n" +
@@ -387,10 +498,10 @@
   }
 
   function maybeNotify() {
-    if (!("Notification" in window) || !remindData) return;
-    remindData.items.forEach((it) => {
-      if ((it.pengingat_due || []).includes("h1_jam") && !notifiedSesi.has(it.id)) {
-        notifiedSesi.add(it.id);
+    if (!("Notification" in window) || !state.remindData) return;
+    state.remindData.items.forEach((it) => {
+      if ((it.pengingat_due || []).includes("h1_jam") && !state.notifiedSesi.has(it.id)) {
+        state.notifiedSesi.add(it.id);
         if (Notification.permission === "granted") {
           new Notification("Pengingat sesi konseling (<= 1 jam)", {
             body: `${it.nama || "-"} - ${it.hari_tag} pukul ${it.jam_mulai} WIB (${it.metode}).`,
@@ -414,46 +525,11 @@
       document.getElementById("remind-panel").classList.add("hidden");
     }
   });
-  setInterval(loadReminders, 60000); // periksa pengingat tiap 1 menit
+  setInterval(loadReminders, 60000);
 
-  // ---------- antrean prioritas penjadwalan ----------
-  async function loadQueue() {
-    try {
-      const res = await api("/api/admin/schedule/queue?limit=25");
-      if (!res.ok) return;
-      const data = await res.json();
-      const s = data.ringkasan;
-      document.getElementById("queue-summary").innerHTML =
-        `Menunggu penjadwalan: <strong>${data.total}</strong> kasus &nbsp;|&nbsp; ` +
-        `Darurat: <strong>${s.darurat}</strong> &nbsp;|&nbsp; Tinggi: <strong>${s.tinggi}</strong> &nbsp;|&nbsp; Normal: <strong>${s.normal}</strong>`;
-      const list = document.getElementById("queue-list");
-      list.innerHTML = data.items.map((it) => `
-        <div class="queue-item urg-${escapeHtml(it.urgensi)}">
-          <div class="q-main">
-            <div class="q-title">${URGENSI_BADGE[it.urgensi] || ""}
-              <strong>${escapeHtml(it.nama)}</strong>
-              <span class="q-nim">(${escapeHtml(it.nim)})</span></div>
-            <div class="q-reason">${escapeHtml(it.alasan)}</div>
-            <div class="q-meta">
-              Layanan: ${escapeHtml(it.jenis_layanan)} - Menunggu ${it.menunggu_hari} hari -
-              Preferensi: ${escapeHtml(it.preferensi_hari)}, ${escapeHtml(it.preferensi_waktu)} -
-              ${it.petugas ? `Penangan saat ini: ${escapeHtml(it.petugas.nama)}` : "Belum ada penangan"}
-            </div>
-          </div>
-          <div class="q-act">
-            <button class="btn small" data-sched="${it.registration_id}">Jadwalkan</button>
-          </div>
-        </div>`).join("");
-      document.getElementById("queue-empty").classList.toggle("hidden", data.total > 0);
-      list.querySelectorAll("button[data-sched]").forEach((btn) => {
-        btn.addEventListener("click", () => openSchedModal(Number(btn.dataset.sched)));
-      });
-    } catch (e) { /* sudah ditangani api() */ }
-  }
-
-  // ---------- modal penjadwalan ----------
-  const schedBackdrop = document.getElementById("sched-backdrop");
-
+  // ============================================================
+  // MODAL PENJADWALAN (dipakai antrean & detail kasus)
+  // ============================================================
   (function fillJamOptions() {
     const sel = document.getElementById("sc-jam");
     for (let m = 7 * 60; m <= 20 * 60; m += 30) {
@@ -465,28 +541,25 @@
   })();
 
   async function openSchedModal(regId) {
-    schedRegId = regId;
+    state.schedRegId = regId;
     const msg = document.getElementById("sc-msg");
     msg.textContent = ""; msg.className = "form-msg";
     let kasus = {};
-    try {
-      const res = await api("/api/admin/registrations/" + regId);
-      if (res.ok) kasus = await res.json();
-    } catch (e) { /* tetap buka modal dengan konteks minim */ }
+    try { kasus = await upa.api("/api/admin/registrations/" + regId); } catch (e) { /* konteks minim */ }
 
     document.getElementById("sc-kasus").textContent =
       `Kasus: ${kasus.nama || ""} (${kasus.nim || "-"}) - ${kasus.jenis_layanan || ""}`;
     const pr = kasus.prioritas_penjadwalan;
     document.getElementById("sc-urgensi").innerHTML =
       pr && pr.urgensi && pr.urgensi !== "normal"
-        ? `<p class="sc-urgensi urg-${escapeHtml(pr.urgensi)}"><strong>Prioritas ${escapeHtml(String(pr.urgensi).toUpperCase())}:</strong> ${escapeHtml(pr.alasan || "")}</p>`
+        ? `<p class="sc-urgensi urg-${esc(pr.urgensi)}"><strong>Prioritas ${esc(String(pr.urgensi).toUpperCase())}:</strong> ${esc(pr.alasan || "")}</p>`
         : "";
 
     const sel = document.getElementById("sc-petugas");
     const assigned = kasus.followup && kasus.followup.petugas ? kasus.followup.petugas.id : "";
     sel.innerHTML = '<option value="">- Pilih konselor -</option>' +
-      petugasList.filter((p) => p.aktif).map((p) =>
-        `<option value="${p.id}">${escapeHtml(p.nama)} (${escapeHtml(p.peran)})</option>`).join("");
+      state.petugasList.filter((p) => p.aktif).map((p) =>
+        `<option value="${p.id}">${esc(p.nama)} (${esc(p.peran)})</option>`).join("");
     sel.value = String(assigned);
     if (sel.value !== String(assigned)) sel.value = "";
 
@@ -496,24 +569,25 @@
     document.getElementById("sc-metode").value = "Tatap Muka";
     document.getElementById("sc-lokasi").value = "";
     document.getElementById("sc-catatan").value = "";
-    schedBackdrop.classList.remove("hidden");
+    document.getElementById("sched-backdrop").classList.remove("hidden");
   }
+  window.UPA_A.openSchedModal = openSchedModal;
 
   document.getElementById("sched-close").addEventListener("click", () =>
-    schedBackdrop.classList.add("hidden"));
-  schedBackdrop.addEventListener("click", (e) => {
-    if (e.target === schedBackdrop) schedBackdrop.classList.add("hidden");
+    document.getElementById("sched-backdrop").classList.add("hidden"));
+  document.getElementById("sched-backdrop").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.classList.add("hidden");
   });
 
   document.getElementById("sc-save").addEventListener("click", async () => {
-    if (schedRegId === null) return;
+    if (state.schedRegId === null) return;
     const msg = document.getElementById("sc-msg");
     const petugasId = document.getElementById("sc-petugas").value;
     const tanggal = document.getElementById("sc-tanggal").value;
     if (!petugasId) { setMsg(msg, "Pilih dulu konselor penanggung jawab.", "err"); return; }
     if (!tanggal) { setMsg(msg, "Pilih tanggal sesi.", "err"); return; }
     const body = {
-      registration_id: schedRegId,
+      registration_id: state.schedRegId,
       petugas_id: Number(petugasId),
       tanggal,
       jam_mulai: document.getElementById("sc-jam").value,
@@ -524,303 +598,19 @@
     };
     setMsg(msg, "Menyimpan jadwal...", "info");
     try {
-      const res = await api("/api/admin/schedule", { method: "POST", body: JSON.stringify(body) });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.detail || "Gagal menyimpan jadwal.");
-      }
+      await upa.api("/api/admin/schedule", { method: "POST", body: JSON.stringify(body) });
       setMsg(msg, "Jadwal tersimpan dan tampil pada kalender.", "ok");
-      loadWeek(); loadMonth(); loadQueue(); loadList(); loadStats();
-      setTimeout(() => schedBackdrop.classList.add("hidden"), 800);
+      refreshAll();
+      setTimeout(() => document.getElementById("sched-backdrop").classList.add("hidden"), 800);
     } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
   });
 
-  // ---------- petugas penangani ----------
-  async function loadPetugas() {
-    const res = await api("/api/admin/petugas");
-    if (!res.ok) return;
-    const data = await res.json();
-    petugasList = data.items || [];
-
-    // opsi filter "Petugas penangani"
-    const fSel = document.getElementById("f-petugas");
-    const current = fSel.value;
-    fSel.innerHTML = `
-      <option value="">Semua penangan</option>
-      <option value="tanpa">Belum ada penangani</option>
-      ${petugasList.filter((p) => p.aktif).map((p) =>
-        `<option value="${p.id}">${escapeHtml(p.nama)}</option>`).join("")}`;
-    fSel.value = current;
-    if (fSel.value !== current) fSel.value = "";
-
-    // opsi filter konselor pada kalender mingguan
-    const wkSel = document.getElementById("wk-petugas");
-    const wkCurrent = wkSel.value;
-    wkSel.innerHTML = '<option value="">Semua konselor</option>' +
-      petugasList.filter((p) => p.aktif).map((p) =>
-        `<option value="${p.id}">${escapeHtml(p.nama)}</option>`).join("");
-    wkSel.value = wkCurrent;
-    if (wkSel.value !== wkCurrent) wkSel.value = "";
-
-    renderPetugasTable();
-  }
-
-  function renderPetugasTable() {
-    const tbody = document.getElementById("petugas-tbody");
-    tbody.innerHTML = petugasList.map((p) => `
-      <tr>
-        <td><strong>${escapeHtml(p.nama)}</strong></td>
-        <td>${escapeHtml(p.peran)}</td>
-        <td>${escapeHtml(p.kontak || "-")}</td>
-        <td>${p.jumlah_kasus}</td>
-        <td>${p.aktif
-          ? '<span class="badge st-selesai">Aktif</span>'
-          : '<span class="badge st-menunggu">Nonaktif</span>'}</td>
-        <td>
-          <button class="btn ghost small" data-act="toggle" data-id="${p.id}">${p.aktif ? "Nonaktifkan" : "Aktifkan"}</button>
-          <button class="btn ghost small" data-act="rename" data-id="${p.id}">Ganti nama</button>
-          <button class="btn danger small" data-act="delete" data-id="${p.id}">Hapus</button>
-        </td>
-      </tr>`).join("");
-    document.getElementById("petugas-empty").classList.toggle("hidden", petugasList.length > 0);
-
-    tbody.querySelectorAll("button[data-act]").forEach((btn) => {
-      btn.addEventListener("click", async (ev) => {
-        ev.stopPropagation();
-        const id = Number(btn.dataset.id);
-        const p = petugasList.find((x) => x.id === id);
-        if (!p) return;
-        try {
-          if (btn.dataset.act === "toggle") {
-            const r = await api(`/api/admin/petugas/${id}`, {
-              method: "PATCH", body: JSON.stringify({ aktif: !p.aktif }),
-            });
-            if (!r.ok) throw new Error((await r.json()).detail || "Gagal.");
-          } else if (btn.dataset.act === "rename") {
-            const nama = prompt("Nama baru:", p.nama);
-            if (!nama || nama.trim().length < 2) return;
-            const r = await api(`/api/admin/petugas/${id}`, {
-              method: "PATCH", body: JSON.stringify({ nama: nama.trim() }),
-            });
-            if (!r.ok) throw new Error((await r.json()).detail || "Gagal.");
-          } else if (btn.dataset.act === "delete") {
-            if (!confirm(`Hapus petugas "${p.nama}"? Penugasan pada kasus akan dilepas (kasus tidak ikut terhapus).`)) return;
-            const r = await api(`/api/admin/petugas/${id}`, { method: "DELETE" });
-            if (!r.ok) throw new Error((await r.json()).detail || "Gagal.");
-          }
-          await loadPetugas();
-          loadList(); loadStats();
-        } catch (err) { alert("Gagal: " + err.message); }
-      });
-    });
-  }
-
-  document.getElementById("p-add").addEventListener("click", async () => {
-    const msg = document.getElementById("p-msg");
-    const nama = document.getElementById("p-nama").value.trim();
-    const peran = document.getElementById("p-peran").value.trim() || "Konselor";
-    const kontak = document.getElementById("p-kontak").value.trim();
-    if (nama.length < 2) {
-      setMsg(msg, "Isi dulu nama petugas (minimal 2 huruf).", "err");
-      return;
-    }
-    setMsg(msg, "Menyimpan...", "info");
-    try {
-      const r = await api("/api/admin/petugas", {
-        method: "POST",
-        body: JSON.stringify({ nama, peran, kontak: kontak || null }),
-      });
-      if (!r.ok) {
-        let detail = "Gagal menambah petugas (kode " + r.status + ").";
-        try { detail = (await r.json()).detail || detail; } catch (e) { /* biarkan default */ }
-        throw new Error(detail);
-      }
-      document.getElementById("p-nama").value = "";
-      document.getElementById("p-peran").value = "";
-      document.getElementById("p-kontak").value = "";
-      setMsg(msg, "Petugas ditambahkan.", "ok");
-      await loadPetugas();
-    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
-  });
-
-  // ---------- manajemen akun admin ----------
-  const ADMIN_BADGE = {
-    aktif: '<span class="badge st-selesai">Aktif</span>',
-    nonaktif: '<span class="badge st-menunggu">Nonaktif</span>',
-    kedaluwarsa: '<span class="badge st-urgent">Kedaluwarsa</span>',
-  };
-  let adminList = [];
-  let editingAdminId = null;
-
-  async function loadAdmins() {
-    try {
-      const res = await api("/api/admin/admins");
-      const data = await res.json();
-      adminList = data.items || [];
-      renderAdminsTable();
-    } catch (e) { /* ditangani api() */ }
-  }
-
-  function fmtMasa(iso) {
-    if (!iso) return "Selamanya";
-    try {
-      return new Date(iso + "T00:00:00").toLocaleDateString("id-ID", {
-        timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric",
-      });
-    } catch (e) { return iso; }
-  }
-
-  function renderAdminsTable() {
-    const tbody = document.getElementById("admins-tbody");
-    tbody.innerHTML = adminList.map((u) => `
-      <tr>
-        <td><strong>${escapeHtml(u.username)}</strong></td>
-        <td>${escapeHtml(u.nama_lengkap || "-")}</td>
-        <td>${escapeHtml(u.nim || "-")}</td>
-        <td>${escapeHtml(u.fakultas || "-")}</td>
-        <td>${escapeHtml(u.no_whatsapp || '-')}</td>
-        <td>${fmtMasa(u.masa_aktif_akhir)}</td>
-        <td>${ADMIN_BADGE[u.status] || escapeHtml(u.status)}</td>
-        <td>
-          <button class="btn ghost small" data-act="toggle" data-id="${u.id}">${u.is_active ? "Nonaktifkan" : "Aktifkan"}</button>
-          <button class="btn ghost small" data-act="edit" data-id="${u.id}">Edit</button>
-          <button class="btn ghost small" data-act="resetpw" data-id="${u.id}">Reset sandi</button>
-          <button class="btn danger small" data-act="delete" data-id="${u.id}">Hapus</button>
-        </td>
-      </tr>`).join("");
-    document.getElementById("admins-empty").classList.toggle("hidden", adminList.length > 0);
-
-    tbody.querySelectorAll("button[data-act]").forEach((btn) => {
-      btn.addEventListener("click", async (ev) => {
-        ev.stopPropagation();
-        const id = Number(btn.dataset.id);
-        const u = adminList.find((x) => x.id === id);
-        if (!u) return;
-        const msg = document.getElementById("a-msg");
-        try {
-          if (btn.dataset.act === "toggle") {
-            const r = await api(`/api/admin/admins/${id}`, {
-              method: "PUT", body: JSON.stringify({ is_active: !u.is_active }),
-            });
-            if (!r.ok) throw new Error((await r.json()).detail || "Gagal.");
-            setMsg(msg, u.is_active
-              ? `Akun '${u.username}' dinonaktifkan (tidak bisa login).`
-              : `Akun '${u.username}' diaktifkan.`, "ok");
-          } else if (btn.dataset.act === "edit") {
-            openAdminEdit(u);
-            return;
-          } else if (btn.dataset.act === "resetpw") {
-            const pw = prompt(`Kata sandi baru untuk '${u.username}' (min. 8 karakter):`);
-            if (pw === null) return;
-            if (pw.length < 8) { setMsg(msg, "Kata sandi minimal 8 karakter.", "err"); return; }
-            const r = await api(`/api/admin/admins/${id}/reset-password`, {
-              method: "POST", body: JSON.stringify({ password_baru: pw }),
-            });
-            if (!r.ok) throw new Error((await r.json()).detail || "Gagal.");
-            setMsg(msg, (await r.json()).pesan || "Kata sandi direset.", "ok");
-          } else if (btn.dataset.act === "delete") {
-            if (!confirm(`Hapus permanen akun '${u.username}'? Tindakan ini tidak bisa dibatalkan.`)) return;
-            const r = await api(`/api/admin/admins/${id}`, { method: "DELETE" });
-            if (!r.ok) throw new Error((await r.json()).detail || "Gagal.");
-            setMsg(msg, `Akun '${u.username}' telah dihapus.`, "ok");
-          }
-          await loadAdmins();
-        } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
-      });
-    });
-  }
-
-  document.getElementById("a-add").addEventListener("click", async () => {
-    const msg = document.getElementById("a-msg");
-    const val = (id) => document.getElementById(id).value.trim();
-    const payload = {
-      username: val("a-username"),
-      password: document.getElementById("a-pass").value,
-      nama_lengkap: val("a-nama"),
-      nim: val("a-nim"),
-      fakultas: val("a-fak"),
-      no_whatsapp: val("a-wa"),
-      masa_aktif_akhir: val("a-masa") || null,
-    };
-    if (payload.username.length < 3) { setMsg(msg, "Username minimal 3 karakter (huruf/angka/._-).", "err"); return; }
-    if (payload.password.length < 8) { setMsg(msg, "Kata sandi awal minimal 8 karakter.", "err"); return; }
-    if (payload.nama_lengkap.length < 2) { setMsg(msg, "Isi nama lengkap admin.", "err"); return; }
-    if (!payload.nim) { setMsg(msg, "Isi NIM admin.", "err"); return; }
-    if (payload.fakultas.length < 2) { setMsg(msg, "Isi fakultas admin.", "err"); return; }
-    if (!/^[0-9+ -]{9,25}$/.test(payload.no_whatsapp)) {
-      setMsg(msg, "Nomor WhatsApp tidak valid (contoh: 08123456789).", "err");
-      return;
-    }
-    setMsg(msg, "Menyimpan akun baru...", "info");
-    try {
-      const r = await api("/api/admin/admins", {
-        method: "POST", body: JSON.stringify(payload),
-      });
-      if (!r.ok) {
-        let detail = "Gagal membuat akun (kode " + r.status + ").";
-        try { detail = (await r.json()).detail || detail; } catch (e) { /* biarkan */ }
-        throw new Error(detail);
-      }
-      ["a-username", "a-pass", "a-nama", "a-nim", "a-fak", "a-wa", "a-masa"]
-        .forEach((id) => { document.getElementById(id).value = ""; });
-      setMsg(msg, `Akun '${payload.username}' dibuat dan langsung aktif.`, "ok");
-      await loadAdmins();
-    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
-  });
-
-  // ---------- modal edit akun admin ----------
-  const editBackdrop = document.getElementById("admin-edit-backdrop");
-
-  function openAdminEdit(u) {
-    editingAdminId = u.id;
-    document.getElementById("ae-username").textContent =
-      "Akun: " + u.username + (u.is_active ? "" : " (saat ini nonaktif)");
-    document.getElementById("ae-nama").value = u.nama_lengkap || "";
-    document.getElementById("ae-nim").value = u.nim || "";
-    document.getElementById("ae-fak").value = u.fakultas || "";
-    document.getElementById("ae-wa").value = u.no_whatsapp || "";
-    document.getElementById("ae-masa").value = u.masa_aktif_akhir || "";
-    const msg = document.getElementById("ae-msg");
-    msg.textContent = ""; msg.className = "form-msg";
-    editBackdrop.classList.remove("hidden");
-  }
-
-  document.getElementById("admin-edit-close").addEventListener("click", () =>
-    editBackdrop.classList.add("hidden"));
-  editBackdrop.addEventListener("click", (e) => {
-    if (e.target === editBackdrop) editBackdrop.classList.add("hidden");
-  });
-
-  document.getElementById("ae-save").addEventListener("click", async () => {
-    if (editingAdminId === null) return;
-    const msg = document.getElementById("ae-msg");
-    const val = (id) => document.getElementById(id).value.trim();
-    const body = {
-      nama_lengkap: val("ae-nama"),
-      nim: val("ae-nim"),
-      fakultas: val("ae-fak"),
-      no_whatsapp: val("ae-wa"),
-      masa_aktif_akhir: val("ae-masa") || null, // kosong = hapus batas (selamanya)
-    };
-    if (body.nama_lengkap.length < 2) { setMsg(msg, "Nama lengkap minimal 2 huruf.", "err"); return; }
-    if (!body.nim) { setMsg(msg, "NIM tidak boleh kosong.", "err"); return; }
-    if (body.fakultas.length < 2) { setMsg(msg, "Fakultas tidak boleh kosong.", "err"); return; }
-    setMsg(msg, "Menyimpan...", "info");
-    try {
-      const r = await api(`/api/admin/admins/${editingAdminId}`, {
-        method: "PUT", body: JSON.stringify(body),
-      });
-      if (!r.ok) throw new Error((await r.json()).detail || "Gagal menyimpan.");
-      setMsg(msg, "Perubahan tersimpan.", "ok");
-      setTimeout(() => editBackdrop.classList.add("hidden"), 700);
-      await loadAdmins();
-    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
-  });
-
-  // ---------- daftar pendaftar ----------
+  // ============================================================
+  // 3. DATA PENGGUNA (tabel + filter + petugas tanpa akun)
+  // ============================================================
   async function loadList() {
     const params = new URLSearchParams({
-      page: String(page), per_page: "10",
+      page: String(state.page), per_page: "10",
       sort: document.getElementById("f-sort").value,
     });
     const search = document.getElementById("f-search").value.trim();
@@ -829,6 +619,8 @@
     if (st) params.set("status", st);
     const ln = document.getElementById("f-layanan").value;
     if (ln) params.set("jenis_layanan", ln);
+    const sp = document.getElementById("f-statuspengguna").value;
+    if (sp) params.set("status_pengguna", sp);
     const from = document.getElementById("f-from").value;
     if (from) params.set("date_from", from);
     const to = document.getElementById("f-to").value;
@@ -837,65 +629,142 @@
     if (pg === "tanpa") params.set("assigned", "tidak");
     else if (pg) { params.set("assigned", "ya"); params.set("petugas_id", pg); }
 
-    const res = await api("/api/admin/registrations?" + params.toString());
-    const data = await res.json();
-    const tbody = document.getElementById("reg-tbody");
-    tbody.innerHTML = "";
-    document.getElementById("reg-empty").classList.toggle("hidden", data.items.length > 0);
-
-    data.items.forEach((item) => {
-      const tr = document.createElement("tr");
-      tr.className = "rowlink";
-      const skor = item.sudah_skrining
-        ? `<span class="score-chip" title="Depresi">${item.skor_depresi}</span>
-           <span class="score-chip" title="Kecemasan">${item.skor_kecemasan}</span>
-           <span class="score-chip" title="Stres">${item.skor_stres}</span>`
-        : "-";
-      tr.innerHTML = `
-        <td><strong>${escapeHtml(item.nama)}</strong>${item.punya_keluhan ? ' <span title="Ada keluhan tertulis">&bull;</span>' : ""}</td>
-        <td>${escapeHtml(item.nim)}</td>
-        <td>${escapeHtml(item.jenis_layanan)}</td>
-        <td>${escapeHtml(item.preferensi_hari)}, ${escapeHtml(item.preferensi_waktu)}</td>
-        <td><span class="badge ${STATUS_CLASS[item.status] || ""}">${item.status_label}</span></td>
-        <td>${item.petugas ? escapeHtml(item.petugas.nama) : '<span style="color:var(--muted);">-</span>'}</td>
-        <td>${skor}</td>
-        <td>${fmtDate(item.created_at)}</td>`;
-      tr.addEventListener("click", () => openDetail(item.id));
-      tbody.appendChild(tr);
-    });
-
-    const totalPages = Math.max(1, Math.ceil(data.total / data.per_page));
-    document.getElementById("page-info").textContent =
-      `Halaman ${data.page} dari ${totalPages} (${data.total} data)`;
+    try {
+      const data = await upa.api("/api/admin/registrations?" + params.toString());
+      const tbody = document.getElementById("reg-tbody");
+      tbody.innerHTML = data.items.map((item) => `
+        <tr class="rowlink">
+          <td><strong>${esc(item.nama)}</strong>${item.punya_keluhan ? ' <span title="Ada keluhan tertulis">&bull;</span>' : ""}</td>
+          <td>${esc(item.identitas || item.nim)}</td>
+          <td>${esc(item.status_pengguna)}</td>
+          <td>${esc(item.fakultas || "-")}</td>
+          <td>${esc(item.jenis_layanan)}</td>
+          <td>${upa.badgeStatus(item.status, item.status_label)}</td>
+          <td>${item.petugas ? esc(item.petugas.nama) : '<span style="color:var(--muted);">-</span>'}</td>
+          <td>${fmtDate(item.created_at)}</td>
+        </tr>`).join("");
+      document.getElementById("reg-empty").classList.toggle("hidden", data.items.length > 0);
+      tbody.querySelectorAll("tr").forEach((tr, i) => {
+        tr.addEventListener("click", () => openDetail(data.items[i].id));
+      });
+      const totalPages = Math.max(1, Math.ceil(data.total / data.per_page));
+      document.getElementById("page-info").textContent =
+        `Halaman ${data.page} dari ${totalPages} (${data.total} data)`;
+    } catch (e) { /* api() */ }
   }
 
-  document.getElementById("apply-btn").addEventListener("click", () => { page = 1; loadList(); });
-  document.getElementById("prev-btn").addEventListener("click", () => { if (page > 1) { page--; loadList(); } });
-  document.getElementById("next-btn").addEventListener("click", () => { page++; loadList(); });
+  document.getElementById("apply-btn").addEventListener("click", () => { state.page = 1; loadList(); });
+  document.getElementById("prev-btn").addEventListener("click", () => { if (state.page > 1) { state.page--; loadList(); } });
+  document.getElementById("next-btn").addEventListener("click", () => { state.page++; loadList(); });
+  window.UPA_A.registerLoader("pengguna", loadList);
+  refreshers.push(loadList);
 
-  // ---------- detail ----------
-  const backdrop = document.getElementById("detail-backdrop");
-  const body = document.getElementById("detail-body");
+  // ---------- petugas tanpa akun ----------
+  async function loadPetugas() {
+    try {
+      const data = await upa.api("/api/admin/petugas");
+      state.petugasList = data.items || [];
+
+      const fSel = document.getElementById("f-petugas");
+      const current = fSel.value;
+      fSel.innerHTML = `
+        <option value="">Semua konselor</option>
+        <option value="tanpa">Belum ditugaskan</option>
+        ${state.petugasList.filter((p) => p.aktif).map((p) =>
+          `<option value="${p.id}">${esc(p.nama)}</option>`).join("")}`;
+      fSel.value = current;
+      if (fSel.value !== current) fSel.value = "";
+
+      const wkSel = document.getElementById("wk-petugas");
+      const wkCurrent = wkSel.value;
+      wkSel.innerHTML = '<option value="">Semua konselor</option>' +
+        state.petugasList.filter((p) => p.aktif).map((p) =>
+          `<option value="${p.id}">${esc(p.nama)}</option>`).join("");
+      wkSel.value = wkCurrent;
+      if (wkSel.value !== wkCurrent) wkSel.value = "";
+
+      const tbody = document.getElementById("petugas-tbody");
+      tbody.innerHTML = state.petugasList.map((p) => `
+        <tr>
+          <td><strong>${esc(p.nama)}</strong></td>
+          <td>${esc(p.peran)}</td>
+          <td>${esc(p.kontak || "-")}</td>
+          <td>${p.jumlah_kasus}</td>
+          <td>${p.aktif ? '<span class="badge st-selesai">Aktif</span>' : '<span class="badge st-menunggu">Nonaktif</span>'}</td>
+          <td>
+            <button class="btn ghost small" data-act="toggle" data-id="${p.id}">${p.aktif ? "Nonaktifkan" : "Aktifkan"}</button>
+            <button class="btn ghost small" data-act="rename" data-id="${p.id}">Ganti nama</button>
+            <button class="btn danger small" data-act="delete" data-id="${p.id}">Hapus</button>
+          </td>
+        </tr>`).join("");
+      document.getElementById("petugas-empty").classList.toggle("hidden", state.petugasList.length > 0);
+
+      tbody.querySelectorAll("button[data-act]").forEach((btn) => {
+        btn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          const id = Number(btn.dataset.id);
+          const p = state.petugasList.find((x) => x.id === id);
+          if (!p) return;
+          try {
+            if (btn.dataset.act === "toggle") {
+              await upa.api(`/api/admin/petugas/${id}`, {
+                method: "PATCH", body: JSON.stringify({ aktif: !p.aktif }),
+              }, null);
+            } else if (btn.dataset.act === "rename") {
+              const nama = prompt("Nama baru:", p.nama);
+              if (!nama || nama.trim().length < 2) return;
+              await upa.api(`/api/admin/petugas/${id}`, {
+                method: "PATCH", body: JSON.stringify({ nama: nama.trim() }),
+              }, null);
+            } else if (btn.dataset.act === "delete") {
+              if (!confirm(`Hapus petugas "${p.nama}"? Penugasan pada kasus akan dilepas (kasus tidak ikut terhapus).`)) return;
+              await upa.api(`/api/admin/petugas/${id}`, { method: "DELETE" }, null);
+            }
+            await loadPetugas();
+            refreshAll();
+          } catch (err) { alert("Gagal: " + err.message); }
+        });
+      });
+    } catch (e) { /* api() */ }
+  }
+  refreshers.push(loadPetugas);
+
+  document.getElementById("p-add").addEventListener("click", async () => {
+    const msg = document.getElementById("p-msg");
+    const nama = document.getElementById("p-nama").value.trim();
+    const peran = document.getElementById("p-peran").value.trim() || "Konselor";
+    const kontak = document.getElementById("p-kontak").value.trim();
+    if (nama.length < 2) { setMsg(msg, "Isi dulu nama petugas (minimal 2 huruf).", "err"); return; }
+    setMsg(msg, "Menyimpan...", "info");
+    try {
+      await upa.api("/api/admin/petugas", {
+        method: "POST", body: JSON.stringify({ nama, peran, kontak: kontak || null }),
+      }, null);
+      ["p-nama", "p-peran", "p-kontak"].forEach((id) => { document.getElementById(id).value = ""; });
+      setMsg(msg, "Petugas ditambahkan.", "ok");
+      await loadPetugas();
+    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
+  });
+
+  // ============================================================
+  // DETAIL KASUS (modal) - port + tindak lanjut status baru
+  // ============================================================
+  const TINGKAT_CLASS = { rendah: "st-selesai", sedang: "st-jadwal", tinggi: "st-urgent" };
+  const TINGKAT_LABEL = { rendah: "Rendah", sedang: "Sedang", tinggi: "Tinggi" };
 
   async function openDetail(id) {
-    const res = await api("/api/admin/registrations/" + id);
-    if (!res.ok) { alert("Gagal memuat detail."); return; }
-    const d = await res.json();
+    let d;
+    try { d = await upa.api("/api/admin/registrations/" + id); }
+    catch (e) { alert("Gagal memuat detail."); return; }
     document.getElementById("detail-title").textContent = `Detail: ${d.nama} (${d.nim})`;
-    body.innerHTML = renderDetail(d);
+    document.getElementById("detail-body").innerHTML = renderDetail(d);
     bindFollowupForm(d);
     bindAssignForm(d);
     bindAnalysisForm(d);
     bindScheduleSection(d);
-    backdrop.classList.remove("hidden");
+    document.getElementById("detail-backdrop").classList.remove("hidden");
   }
-
-  const TINGKAT_CLASS = {
-    rendah: "st-selesai",
-    sedang: "st-jadwal",
-    tinggi: "st-urgent",
-  };
-  const TINGKAT_LABEL = { rendah: "Rendah", sedang: "Sedang", tinggi: "Tinggi" };
+  window.UPA_A.openDetail = openDetail;
 
   function renderDetail(d) {
     const dass = d.dass21 ? renderDass(d.dass21) : `<p class="sub">Belum mengisi skrining DASS-21.</p>`;
@@ -905,16 +774,18 @@
     const f = d.followup;
     return `
       <div class="kv-grid">
-        <div><span class="k">Kontak:</span> ${escapeHtml(d.kontak)}</div>
-        <div><span class="k">Layanan:</span> ${escapeHtml(d.jenis_layanan)}</div>
-        <div><span class="k">Preferensi:</span> ${escapeHtml(d.preferensi_hari)}, ${escapeHtml(d.preferensi_waktu)} <em>(preferensi, bukan jadwal final)</em></div>
+        <div><span class="k">Kontak (WhatsApp):</span> ${esc(d.kontak)}</div>
+        <div><span class="k">Status pengguna:</span> ${esc(d.status_pengguna || "mahasiswa")}</div>
+        <div><span class="k">Fakultas/Prodi:</span> ${esc(d.fakultas || "-")}${d.program_studi ? " - " + esc(d.program_studi) : ""}</div>
+        <div><span class="k">Layanan:</span> ${esc(d.jenis_layanan)}</div>
+        <div><span class="k">Preferensi:</span> ${esc(d.preferensi_hari)}, ${esc(d.preferensi_waktu)} <em>(preferensi, bukan jadwal final)</em></div>
         <div><span class="k">Tanggal daftar:</span> ${fmtDate(d.created_at)}</div>
-        <div><span class="k">Persetujuan data:</span> ${escapeHtml(d.consent_status)}</div>
+        <div><span class="k">Persetujuan data:</span> ${esc(d.consent_status)}</div>
       </div>
 
       <div class="detail-section">
-        <h4>Keluhan mahasiswa</h4>
-        ${d.keluhan ? `<p style="white-space:pre-wrap;">${escapeHtml(d.keluhan)}</p>` : `<p class="sub">Tidak diisi.</p>`}
+        <h4>Keluhan pengguna</h4>
+        ${d.keluhan ? `<p style="white-space:pre-wrap;">${esc(d.keluhan)}</p>` : `<p class="sub">Tidak diisi.</p>`}
       </div>
 
       <div class="detail-section"><h4>Skrining DASS-21</h4>${dass}</div>
@@ -923,14 +794,13 @@
 
       <div class="detail-section">
         <h4>Jadwal konseling terkonfirmasi</h4>
-        <p class="sub" style="margin-bottom:10px;">Sesi final yang sudah ditetapkan (beda dengan preferensi awal mahasiswa di atas).</p>
         ${renderJadwalList(d)}
         <button class="btn small" id="dj-add" style="margin-top:8px;">+ Tambah jadwal sesi</button>
       </div>
 
       <div class="detail-section">
         <h4>Analisis AI Terpadu (keluhan + DASS-21 + obrolan)</h4>
-        <p class="sub" style="margin-bottom:10px;">Ringkasan otomatis dari ketiga sumber data kasus ini. Bukan diagnosis - keputusan tetap milik petugas.</p>
+        <p class="sub" style="margin-bottom:10px;">Bukan diagnosis - keputusan tetap milik petugas.</p>
         <div id="ai-analysis-body"><p class="sub">Klik tombol di bawah untuk membuat analisis.</p></div>
         <button class="btn small" id="ai-analyze">Buat analisis AI</button>
         <p id="ai-msg" class="form-msg" role="status" aria-live="polite"></p>
@@ -939,48 +809,48 @@
       <div class="detail-section">
         <h4>Tindak lanjut</h4>
         <div class="kv-grid" style="margin-bottom:12px;">
-          <div><span class="k">Status:</span> <span class="badge ${STATUS_CLASS[f.status] || ""}">${f.status_label}</span></div>
-          <div><span class="k">Petugas penangani:</span> ${f.petugas ? `<strong>${escapeHtml(f.petugas.nama)}</strong> <em>(${escapeHtml(f.petugas.peran)})</em>` : "-"}</div>
-          <div><span class="k">Terakhir diperbarui:</span> ${f.assigned_admin ? escapeHtml(f.assigned_admin) : "-"} / ${fmtDate(f.updated_at)}</div>
+          <div><span class="k">Status:</span> ${upa.badgeStatus(f.status, f.status_label)}</div>
+          <div><span class="k">Konselor penangani:</span> ${f.petugas ? `<strong>${esc(f.petugas.nama)}</strong> <em>(${esc(f.petugas.peran)})</em>` : "-"}</div>
+          <div><span class="k">Terakhir diperbarui:</span> ${f.assigned_admin ? esc(f.assigned_admin) : "-"} / ${fmtDate(f.updated_at)}</div>
         </div>
         <div class="field">
-          <label for="fu-petugas">Tetapkan petugas penangani</label>
+          <label for="fu-petugas">Tetapkan konselor penangani</label>
           <select id="fu-petugas">
             <option value="">- Belum ada penangani -</option>
-            ${petugasList.filter((p) => p.aktif || (f.petugas && p.id === f.petugas.id)).map((p) =>
-              `<option value="${p.id}" ${f.petugas && p.id === f.petugas.id ? "selected" : ""}>${escapeHtml(p.nama)} (${escapeHtml(p.peran)})</option>`).join("")}
+            ${state.petugasList.filter((p) => p.aktif || (f.petugas && p.id === f.petugas.id)).map((p) =>
+              `<option value="${p.id}" ${f.petugas && p.id === f.petugas.id ? "selected" : ""}>${esc(p.nama)} (${esc(p.peran)})</option>`).join("")}
           </select>
         </div>
         <button class="btn ghost small" id="fu-assign">Simpan penugasan</button>
         <p id="fu-assign-msg" class="form-msg" role="status" aria-live="polite"></p>
         <div class="field" style="margin-top:14px;">
-          <label for="fu-status">Ubah status</label>
+          <label for="fu-status">Ubah status antrean</label>
           <select id="fu-status">
             ${STATUS_ORDER.map((s) => `<option value="${s}" ${s === f.status ? "selected" : ""}>${STATUS_LABELS[s]}</option>`).join("")}
           </select>
         </div>
         <div class="field">
           <label for="fu-catatan">Catatan petugas</label>
-          <textarea id="fu-catatan" placeholder="Catatan tindak lanjut...">${f.catatan_petugas ? escapeHtml(f.catatan_petugas) : ""}</textarea>
+          <textarea id="fu-catatan" placeholder="Catatan tindak lanjut...">${f.catatan_petugas ? esc(f.catatan_petugas) : ""}</textarea>
         </div>
         <button class="btn small" id="fu-save">Simpan tindak lanjut</button>
         <p id="fu-msg" class="form-msg" role="status" aria-live="polite"></p>
       </div>
 
-      <p class="note-disclaimer" style="margin-top:14px;">${escapeHtml(d.meta_akses)}</p>`;
+      <p class="note-disclaimer" style="margin-top:14px;">${esc(d.meta_akses)}</p>`;
   }
 
   function renderJadwalList(d) {
     const items = d.jadwal || [];
     if (!items.length) return `<p class="sub">Belum ada sesi dikonfirmasi. Gunakan tombol di bawah untuk menjadwalkan.</p>`;
     return `<div class="jadwal-list">${items.map((j) => `
-      <div class="jadwal-row st-${escapeHtml(j.status)}">
+      <div class="jadwal-row st-${esc(j.status)}">
         <div>
-          <strong>${escapeHtml(j.hari)}, ${fmtTanggalID(j.tanggal)}</strong> -
-          ${escapeHtml(j.jam_mulai)}-${escapeHtml(j.jam_selesai)} WIB
+          <strong>${esc(j.hari)}, ${fmtTanggalID(j.tanggal)}</strong> -
+          ${esc(j.jam_mulai)}-${esc(j.jam_selesai)} WIB
           <span class="badge ${JADWAL_BADGE_CLASS[j.status] || ""}">${JADWAL_STATUS_LABEL[j.status] || j.status}</span>
           ${j.followup_status === "perlu_ditinjau_segera" && j.status === "terjadwal" ? '<span class="badge st-urgent">Kasus darurat</span>' : ""}<br>
-          <span class="sub">Konselor: ${j.petugas ? escapeHtml(j.petugas.nama) : "-"} - ${escapeHtml(j.metode)}${j.lokasi ? " - " + escapeHtml(j.lokasi) : ""}${j.catatan ? " - " + escapeHtml(j.catatan) : ""}</span>
+          <span class="sub">Konselor: ${j.petugas ? esc(j.petugas.nama) : "-"} - ${esc(j.metode)}${j.lokasi ? " - " + esc(j.lokasi) : ""}${j.catatan ? " - " + esc(j.catatan) : ""}</span>
         </div>
         <div class="jadwal-act">
           ${j.status === "terjadwal" || j.status === "ditunda" ? `
@@ -1003,12 +873,9 @@
         const act = btn.dataset.js;
         try {
           if (act === "remind") {
-            const r = await api(`/api/admin/schedule/${id}/remind`, {
-              method: "POST",
-              body: JSON.stringify({ target: "keduanya", jenis: "manual" }),
-            });
-            const data = await r.json();
-            if (!r.ok) throw new Error(data.detail || "Gagal mengirim pengingat.");
+            const data = await upa.api(`/api/admin/schedule/${id}/remind`, {
+              method: "POST", body: JSON.stringify({ target: "keduanya", jenis: "manual" }),
+            }, null);
             const gagal = (data.hasil || []).filter((h) => h.status === "gagal");
             if (gagal.length) {
               alert("Sebagian pengingat gagal dikirim:\n" +
@@ -1018,17 +885,15 @@
             }
           } else if (act === "hapus") {
             if (!confirm("Hapus permanen jadwal ini? Gunakan 'Batalkan' bila ingin tercatat.")) return;
-            const r = await api(`/api/admin/schedule/${id}`, { method: "DELETE" });
-            if (!r.ok) throw new Error((await r.json()).detail || "Gagal.");
+            await upa.api(`/api/admin/schedule/${id}`, { method: "DELETE" }, null);
           } else {
             const status = act === "selesai" ? "selesai" : act === "batal" ? "dibatalkan" : "terjadwal";
-            const r = await api(`/api/admin/schedule/${id}`, {
+            await upa.api(`/api/admin/schedule/${id}`, {
               method: "PATCH", body: JSON.stringify({ status }),
-            });
-            if (!r.ok) throw new Error((await r.json()).detail || "Gagal.");
+            }, null);
           }
           await openDetail(d.id);
-          loadWeek(); loadMonth(); loadQueue(); loadList(); loadStats(); loadReminders();
+          refreshAll();
         } catch (err) { alert("Gagal: " + err.message); }
       });
     });
@@ -1045,8 +910,8 @@
         <div class="sc"><div class="v">${s.stres}</div><div class="l">Stres - ${k.stres}</div></div>
       </div>
       <p class="note-disclaimer">
-        ${escapeHtml(dass.catatan_kategori)}<br>
-        Versi penilaian: ${escapeHtml(dass.scoring_version)} - Dikirim: ${fmtDate(dass.submitted_at)}
+        ${esc(dass.catatan_kategori)}<br>
+        Versi penilaian: ${esc(dass.scoring_version)} - Dikirim: ${fmtDate(dass.submitted_at)}
       </p>
       <details>
         <summary style="cursor:pointer;font-weight:600;color:var(--primary-dark);">Lihat 21 jawaban</summary>
@@ -1059,10 +924,10 @@
 
   function renderConversation(c) {
     const msgs = c.messages.map((m) => {
-      const who = m.sender === "mahasiswa" ? "Mahasiswa" : m.sender === "bot" ? "Asisten" : "Sistem (audit)";
+      const who = m.sender === "mahasiswa" ? "Pengguna" : m.sender === "bot" ? "Asisten" : "Sistem (audit)";
       return `<div class="msg-admin ${m.sender}">
                 <strong>${who}</strong> <span style="color:var(--muted);font-size:0.78rem;">${fmtDate(m.created_at)}</span><br>
-                ${escapeHtml(m.text)}
+                ${esc(m.text)}
               </div>`;
     }).join("");
     return `<details style="margin-bottom:10px;">
@@ -1074,26 +939,17 @@
   function bindAnalysisForm(d) {
     const msg = document.getElementById("ai-msg");
     document.getElementById("ai-analyze").addEventListener("click", async () => {
-      setMsg(msg, "Menganalisis kasus (keluhan + DASS-21 + obrolan)...", "info");
+      setMsg(msg, "Menganalisis kasus...", "info");
       const btn = document.getElementById("ai-analyze");
       btn.disabled = true;
       try {
-        const res = await api(`/api/admin/registrations/${d.id}/analysis`, { method: "POST" });
-        if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.detail || "Gagal membuat analisis.");
-        }
-        const data = await res.json();
+        const data = await upa.api(`/api/admin/registrations/${d.id}/analysis`, { method: "POST" });
         document.getElementById("ai-analysis-body").innerHTML = renderAnalysis(data);
-        const src = data.analisis.sumber === "fallback"
-          ? " (mode cadangan - penyedia LLM tidak merespons)"
-          : "";
+        const src = data.analisis.sumber === "fallback" ? " (mode cadangan - LLM tidak merespons)" : "";
         setMsg(msg, `Analisis selesai (penyedia: ${data.penyedia}${src}).`, "ok");
       } catch (err) {
         setMsg(msg, "Gagal: " + err.message, "err");
-      } finally {
-        btn.disabled = false;
-      }
+      } finally { btn.disabled = false; }
     });
   }
 
@@ -1101,22 +957,22 @@
     const a = data.analisis;
     const tingkat = TINGKAT_LABEL[a.tingkat_perhatian] || a.tingkat_perhatian;
     const tema = (a.tema || []).map((t) =>
-      `<span class="badge st-jadwal" style="margin:2px 4px 2px 0;">${escapeHtml(String(t))}</span>`).join("");
-    const saran = (a.saran_tindak_lanjut || []).map((s) => `<li>${escapeHtml(String(s))}</li>`).join("");
+      `<span class="badge st-jadwal" style="margin:2px 4px 2px 0;">${esc(String(t))}</span>`).join("");
+    const saran = (a.saran_tindak_lanjut || []).map((s) => `<li>${esc(String(s))}</li>`).join("");
     return `
       <div class="kv-grid" style="margin-bottom:10px;">
         <div><span class="k">Tingkat perhatian:</span>
-          <span class="badge ${TINGKAT_CLASS[a.tingkat_perhatian] || ""}">${escapeHtml(tingkat)}</span></div>
-        <div><span class="k">Penyedia:</span> ${escapeHtml(String(data.penyedia))} &middot; ${fmtDate(data.dibuat_pada)}</div>
+          <span class="badge ${TINGKAT_CLASS[a.tingkat_perhatian] || ""}">${esc(tingkat)}</span></div>
+        <div><span class="k">Penyedia:</span> ${esc(String(data.penyedia))} &middot; ${fmtDate(data.dibuat_pada)}</div>
       </div>
-      <p style="margin:0 0 8px;white-space:pre-wrap;">${escapeHtml(String(a.ringkasan || "-"))}</p>
+      <p style="margin:0 0 8px;white-space:pre-wrap;">${esc(String(a.ringkasan || "-"))}</p>
       ${tema ? `<div style="margin-bottom:8px;">${tema}</div>` : ""}
       <div class="detail-section" style="margin:8px 0 10px;">
         <strong style="font-size:0.92rem;">Kaitan dengan DASS-21:</strong>
-        <p style="margin:4px 0 0;white-space:pre-wrap;">${escapeHtml(String(a.kaitan_dass21 || "-"))}</p>
+        <p style="margin:4px 0 0;white-space:pre-wrap;">${esc(String(a.kaitan_dass21 || "-"))}</p>
       </div>
       ${saran ? `<strong style="font-size:0.92rem;">Saran tindak lanjut:</strong><ol style="margin:4px 0 10px;padding-left:20px;">${saran}</ol>` : ""}
-      <p class="note-disclaimer" style="margin:0;">${escapeHtml(data.disclaimer)}</p>`;
+      <p class="note-disclaimer" style="margin:0;">${esc(data.disclaimer)}</p>`;
   }
 
   function bindFollowupForm(d) {
@@ -1124,22 +980,16 @@
     document.getElementById("fu-save").addEventListener("click", async () => {
       setMsg(msg, "Menyimpan...", "info");
       try {
-        const res = await api(`/api/admin/registrations/${d.id}/followup`, {
+        await upa.api(`/api/admin/registrations/${d.id}/followup`, {
           method: "PATCH",
           body: JSON.stringify({
             status: document.getElementById("fu-status").value,
             catatan_petugas: document.getElementById("fu-catatan").value || null,
           }),
         });
-        if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.detail || "Gagal menyimpan.");
-        }
         setMsg(msg, "Tindak lanjut berhasil disimpan.", "ok");
-        loadList(); loadStats();
-      } catch (err) {
-        setMsg(msg, "Gagal: " + err.message, "err");
-      }
+        refreshAll();
+      } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
     });
   }
 
@@ -1149,57 +999,38 @@
       setMsg(msg, "Menyimpan...", "info");
       const raw = document.getElementById("fu-petugas").value;
       try {
-        const res = await api(`/api/admin/registrations/${d.id}/assign`, {
-          method: "PUT",
-          body: JSON.stringify({ petugas_id: raw ? Number(raw) : null }),
+        await upa.api(`/api/admin/registrations/${d.id}/assign`, {
+          method: "PUT", body: JSON.stringify({ petugas_id: raw ? Number(raw) : null }),
         });
-        if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.detail || "Gagal menyimpan penugasan.");
-        }
         setMsg(msg, raw ? "Penugasan tersimpan." : "Penugasan dilepas.", "ok");
-        loadList(); loadStats(); loadPetugas();
-      } catch (err) {
-        setMsg(msg, "Gagal: " + err.message, "err");
-      }
+        refreshAll();
+      } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
     });
   }
 
-  document.getElementById("detail-close").addEventListener("click", () => backdrop.classList.add("hidden"));
-  backdrop.addEventListener("click", (e) => { if (e.target === backdrop) backdrop.classList.add("hidden"); });
+  // ---------- isi opsi status & layanan ----------
+  window.UPA_A.setStatusOptions(document.getElementById("f-status"), true);
+  window.UPA_A.setStatusOptions(document.getElementById("x-status"), true);
+  window.UPA_A.setStatusOptions(document.getElementById("x-status"), true);
+  fetch("/api/registrations/options").then((r) => r.json()).then((d) => {
+    const sel = document.getElementById("f-layanan");
+    d.jenis_layanan.forEach((j) => {
+      const o = document.createElement("option");
+      o.value = j; o.textContent = j;
+      sel.appendChild(o);
+    });
+    const sel2 = document.getElementById("x-layanan");
+    d.jenis_layanan.forEach((j) => {
+      const o = document.createElement("option");
+      o.value = j; o.textContent = j;
+      sel2.appendChild(o);
+    });
+  }).catch(() => { /* opsi kosong */ });
 
-  // ---------- ekspor ----------
-  async function downloadExport(includeSensitive) {
-    try {
-      const res = await api(`/api/admin/export/registrations.csv?include_sensitive=${includeSensitive}`);
-      if (!res.ok) { alert("Ekspor gagal."); return; }
-      const blob = await res.blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = includeSensitive ? "registrations_sensitive.csv" : "registrations.csv";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(a.href);
-    } catch (e) { alert("Ekspor gagal: " + e.message); }
-  }
-
-  document.getElementById("export-basic").addEventListener("click", () => downloadExport(false));
-  document.getElementById("export-sensitive").addEventListener("click", () =>
-    document.getElementById("confirm-sensitive").classList.remove("hidden"));
-  document.getElementById("export-no").addEventListener("click", () =>
-    document.getElementById("confirm-sensitive").classList.add("hidden"));
-  document.getElementById("export-yes").addEventListener("click", () => {
-    document.getElementById("confirm-sensitive").classList.add("hidden");
-    downloadExport(true);
-  });
-
-  loadStats();
+  // ---------- boot ----------
+  boot();
   loadPetugas();
-  loadAdmins();
-  loadList();
-  weekAnchor = wibTodayISO();
+  state.weekAnchor = wibTodayISO();
   loadWeek();
-  loadQueue();
   loadReminders();
 })();

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login Konselor - UPA BK UTM</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=6">
+  <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="/">
+        <img class="brand-logo" src="/static/img/logo.jpg" alt="Logo UPA BK UTM">
+        <div><strong>UPA BK UTM</strong><span>Akses Konselor</span></div>
+      </a>
+      <nav class="top-nav"><a href="/">Beranda</a><a href="/admin-login.html">Admin/Petugas</a></nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="chat-shell" style="max-width:460px;">
+      <h2 class="section">Masuk Konselor</h2>
+      <p class="sub">Konselor hanya dapat melihat klien yang ditugaskan kepadanya.</p>
+
+      <div id="error-banner" class="banner danger hidden"></div>
+
+      <form id="login-form" class="card" novalidate>
+        <div class="field">
+          <label for="username">Username atau Email</label>
+          <input type="text" id="username" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="password">Kata Sandi</label>
+          <div class="pass-wrap">
+            <input type="password" id="password" autocomplete="current-password" required>
+            <button type="button" class="btn ghost small" id="toggle-pass"
+              aria-label="Tampilkan atau sembunyikan kata sandi">Tampilkan</button>
+          </div>
+        </div>
+        <div class="actions-row">
+          <button type="submit" class="btn" id="login-btn">Masuk</button>
+        </div>
+        <p style="margin:12px 0 0;text-align:center;">
+          <a href="/admin-login.html" id="forgot-link">Lupa kata sandi?</a>
+        </p>
+      </form>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="inner"><div>UPA BK UTM - Layanan Konseling Mahasiswa</div></div>
+  </footer>
+
+  <script>
+    (function () {
+      const t = localStorage.getItem("upa_admin_token");
+      const role = localStorage.getItem("upa_admin_role");
+      if (t && role === "konselor") { location.href = "/konselor.html"; }
+      if (t && role !== "konselor") { location.href = "/admin-dashboard.html"; }
+    })();
+
+    const passInput = document.getElementById("password");
+    document.getElementById("toggle-pass").addEventListener("click", () => {
+      const terlihat = passInput.type === "text";
+      passInput.type = terlihat ? "password" : "text";
+      document.getElementById("toggle-pass").textContent = terlihat ? "Tampilkan" : "Sembunyikan";
+    });
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const banner = document.getElementById("error-banner");
+      banner.classList.add("hidden");
+      const btn = document.getElementById("login-btn");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: document.getElementById("username").value.trim(),
+            password: document.getElementById("password").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          banner.textContent = data.detail || "Login gagal.";
+          banner.classList.remove("hidden");
+          return;
+        }
+        localStorage.setItem("upa_admin_token", data.access_token);
+        localStorage.setItem("upa_admin_name", data.nama_lengkap || data.username);
+        localStorage.setItem("upa_admin_role", data.role);
+        location.href = data.dashboard || "/konselor.html";
+      } catch (err) {
+        banner.textContent = "Tidak dapat terhubung ke server.";
+        banner.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

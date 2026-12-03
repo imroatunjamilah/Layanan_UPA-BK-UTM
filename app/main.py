@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .database import SessionLocal, init_db
 from .models import User
-from .routers import admin, chat, dass21, registrations
+from .routers import admin, beranda, chat, dashboard, dass21, konselor, registrations
 from .security import hash_password
 
 logging.basicConfig(
@@ -27,7 +27,10 @@ logger = logging.getLogger("app.main")
 
 FRONTEND_DIR = settings.BASE_DIR / "frontend"
 
-PAGES = ["index", "registrasi", "dass21", "chatbot", "admin-login", "admin-dashboard"]
+PAGES = [
+    "index", "registrasi", "dass21", "chatbot", "admin-login", "admin-dashboard",
+    "konselor-login", "konselor",
+]
 
 
 def _ensure_bootstrap_admin() -> None:
@@ -103,6 +106,10 @@ def create_app(init_db_on_start: bool = True) -> FastAPI:
     app.include_router(dass21.router)
     app.include_router(chat.router)
     app.include_router(admin.router)
+    app.include_router(dashboard.router)
+    app.include_router(konselor.router)
+    app.include_router(beranda.router)
+    app.include_router(beranda.admin_router)
 
     @app.get("/api/health")
     def health():

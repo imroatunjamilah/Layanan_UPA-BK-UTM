@@ -17,7 +17,7 @@ class Settings:
     """Pengaturan global aplikasi (diambil dari environment)."""
 
     APP_NAME = "UPA BK UTM - Layanan Konseling Mahasiswa"
-    APP_VERSION = "0.1.0"
+    APP_VERSION = "0.3.0"
 
     APP_ENV = _get("APP_ENV", "development").lower()
     BASE_DIR = BASE_DIR
@@ -58,6 +58,17 @@ class Settings:
     OTP_TTL_MINUTES = int(_get("OTP_TTL_MINUTES", "10"))       # masa berlaku kode
     OTP_MAX_ATTEMPTS = int(_get("OTP_MAX_ATTEMPTS", "5"))      # batas tebak kode
     OTP_RESEND_SECONDS = int(_get("OTP_RESEND_SECONDS", "60"))  # jeda minimal kirim ulang
+
+    # Email OTP (reset kata sandi admin & konselor)
+    # EMAIL_PROVIDER: "mock" = hanya log server (demo); "smtp" = kirim nyata.
+    EMAIL_PROVIDER = _get("EMAIL_PROVIDER", "mock").lower()
+    EMAIL_SMTP_HOST = _get("EMAIL_SMTP_HOST", "")
+    EMAIL_SMTP_PORT = int(_get("EMAIL_SMTP_PORT", "587"))
+    EMAIL_SMTP_SSL = _get("EMAIL_SMTP_SSL", "false").lower() in ("1", "true", "yes")
+    EMAIL_SMTP_STARTTLS = _get("EMAIL_SMTP_STARTTLS", "true").lower() in ("1", "true", "yes")
+    EMAIL_SMTP_USER = os.getenv("EMAIL_SMTP_USER", "").strip()
+    EMAIL_SMTP_PASSWORD = os.getenv("EMAIL_SMTP_PASSWORD", "").strip()
+    EMAIL_FROM = _get("EMAIL_FROM", "")
 
 
 settings = Settings()

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pendaftaran Layanan - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=2">
+  <link rel="stylesheet" href="/static/css/style.css?v=6">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -22,8 +22,9 @@
     <div class="chat-shell">
       <h2 class="section">Formulir Pendaftaran Layanan</h2>
       <p class="sub">
-        Isi data berikut untuk mendaftarkan diri. Preferensi hari/waktu hanyalah
-        preferensi awal - jadwal final akan dikonfirmasi terpisah oleh petugas UPA BK.
+        Isi data berikut untuk mendaftarkan diri. Kolom identitas menyesuaikan status Anda.
+        Preferensi hari/waktu hanyalah preferensi awal - jadwal final akan dikonfirmasi
+        terpisah oleh petugas UPA BK.
       </p>
 
       <div id="error-banner" class="banner danger hidden"></div>
@@ -33,14 +34,74 @@
           <label for="nama">Nama Lengkap</label>
           <input type="text" id="nama" name="nama" maxlength="120" required>
         </div>
+
         <div class="field">
-          <label for="nim">NIM</label>
-          <input type="text" id="nim" name="nim" maxlength="30" required>
+          <label for="status_pengguna">Status Pengguna</label>
+          <select id="status_pengguna" name="status_pengguna" required>
+            <option value="mahasiswa">Mahasiswa</option>
+            <option value="dosen">Dosen</option>
+            <option value="umum">Lainnya / Umum</option>
+          </select>
+        </div>
+
+        <!-- Identitas mahasiswa -->
+        <div class="ident-block" data-ident="mahasiswa">
+          <div class="field">
+            <label for="nim">NIM</label>
+            <input type="text" id="nim" name="nim" maxlength="30">
+          </div>
+          <div class="field">
+            <label for="fakultas">Fakultas</label>
+            <input type="text" id="fakultas" name="fakultas" maxlength="120"
+              placeholder="mis. Fakultas Teknik">
+          </div>
+          <div class="field">
+            <label for="program_studi">Program Studi</label>
+            <input type="text" id="program_studi" name="program_studi" maxlength="120"
+              placeholder="mis. Teknik Informatika">
+          </div>
+        </div>
+
+        <!-- Identitas dosen -->
+        <div class="ident-block hidden" data-ident="dosen">
+          <div class="field">
+            <label for="nip">NIP</label>
+            <input type="text" id="nip" name="nip" maxlength="30">
+          </div>
+          <div class="field">
+            <label for="fakultas_dosen">Fakultas / Unit Kerja</label>
+            <input type="text" id="fakultas_dosen" name="fakultas_dosen" maxlength="120"
+              placeholder="mis. Fakultas Teknik / Biro Kemahasiswaan">
+          </div>
+        </div>
+
+        <!-- Identitas umum -->
+        <div class="ident-block hidden" data-ident="umum">
+          <div class="field">
+            <label for="identitas_lain">Identitas <span class="hint">(KTP / pekerjaan / institusi)</span></label>
+            <input type="text" id="identitas_lain" name="identitas_lain" maxlength="120"
+              placeholder="mis. PT-123 Staf Tata Usaha">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="jenis_kelamin">Jenis Kelamin</label>
+          <select id="jenis_kelamin" name="jenis_kelamin">
+            <option value="">Tidak ingin memberitahu</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="no_whatsapp">Nomor WhatsApp Aktif</label>
+          <input type="text" id="no_whatsapp" name="no_whatsapp" maxlength="30"
+            placeholder="mis. 08123456789" required>
         </div>
         <div class="field">
-          <label for="kontak">Kontak <span class="hint">(No. HP/WhatsApp atau email)</span></label>
-          <input type="text" id="kontak" name="kontak" maxlength="120" required>
+          <label for="no_telepon_darurat">Nomor Telepon Darurat <span class="hint">(wajib berbeda dari WhatsApp)</span></label>
+          <input type="text" id="no_telepon_darurat" name="no_telepon_darurat" maxlength="30"
+            placeholder="Nomor keluarga/sahabat yang bisa dihubungi" required>
         </div>
+
         <div class="field">
           <label for="jenis_layanan">Jenis Layanan yang Dibutuhkan</label>
           <select id="jenis_layanan" name="jenis_layanan" required></select>
@@ -91,9 +152,9 @@
   </main>
 
   <footer class="site-footer">
-    <div class="inner"><div>UPA BK UTM - Layanan Konseling Mahasiswa (prototipe pengembangan)</div></div>
+    <div class="inner"><div>UPA BK UTM - Layanan Konseling Mahasiswa</div></div>
   </footer>
 
-  <script src="/static/js/registrasi.js"></script>
+  <script src="/static/js/registrasi.js?v=2"></script>
 </body>
 </html>

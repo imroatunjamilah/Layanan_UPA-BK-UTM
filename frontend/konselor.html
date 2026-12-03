@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Konselor - UPA BK UTM</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=8">
+  <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="/">
+        <img class="brand-logo" src="/static/img/logo.jpg" alt="Logo UPA BK UTM">
+        <div><strong>UPA BK UTM</strong><span>Dashboard Konselor</span></div>
+      </a>
+      <nav class="top-nav">
+        <span id="k-name" style="align-self:center;color:var(--muted);font-size:0.9rem;"></span>
+        <button class="btn ghost small" id="logout-btn">Keluar</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===================== Ringkasan ===================== -->
+    <section>
+      <h2 class="section">Ringkasan Penugasan</h2>
+      <p class="sub">Anda hanya melihat klien yang ditugaskan kepadanya oleh admin.</p>
+      <div class="stats-grid" id="k-stats"></div>
+    </section>
+
+    <!-- ===================== Jadwal mendatang ===================== -->
+    <section class="card">
+      <h2 class="section">Jadwal Konseling Mendatang</h2>
+      <div class="mini-list" id="k-jadwal"></div>
+      <p id="k-jadwal-empty" class="sub hidden">Belum ada jadwal mendatang.</p>
+    </section>
+
+    <!-- ===================== Klien ditugaskan ===================== -->
+    <section class="card">
+      <h2 class="section">Klien yang Ditugaskan</h2>
+      <p class="sub">Klik klien untuk melihat detail (keluhan, skrining, jadwal) dan mengisi laporan.</p>
+      <div style="overflow-x:auto;">
+        <table class="data" id="k-klien-table">
+          <thead>
+            <tr><th>Nama</th><th>Identitas</th><th>Fakultas</th><th>Layanan</th><th>Risiko</th><th>Status</th><th>Aksi</th></tr>
+          </thead>
+          <tbody id="k-klien-tbody"></tbody>
+        </table>
+      </div>
+      <p id="k-klien-empty" class="sub hidden">Belum ada klien yang ditugaskan.</p>
+    </section>
+
+    <!-- ===================== Klien perlu tindak lanjut ===================== -->
+    <section class="card">
+      <h2 class="section">Klien Membutuhkan Tindak Lanjut</h2>
+      <div class="mini-list" id="k-tindak"></div>
+      <p id="k-tindak-empty" class="sub hidden">Tidak ada klien yang menunggu tindak lanjut.</p>
+    </section>
+
+    <!-- ===================== Riwayat & laporan ===================== -->
+    <section class="card">
+      <h2 class="section">Riwayat Konseling &amp; Laporan Saya</h2>
+      <div class="mini-list" id="k-riwayat"></div>
+      <p id="k-riwayat-empty" class="sub hidden">Belum ada riwayat.</p>
+      <div style="overflow-x:auto;margin-top:14px;">
+        <table class="data" id="k-laporan-table">
+          <thead>
+            <tr><th>Klien</th><th>Tanggal Laporan</th><th>Status</th><th>Catatan Admin</th></tr>
+          </thead>
+          <tbody id="k-laporan-tbody"></tbody>
+        </table>
+      </div>
+      <p id="k-laporan-empty" class="sub hidden">Belum ada laporan.</p>
+    </section>
+  </main>
+
+  <!-- ===================== Modal detail klien ===================== -->
+  <div class="modal-backdrop hidden" id="klien-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <button class="close-x" id="klien-close" aria-label="Tutup">&times;</button>
+      <h3 id="klien-title" style="margin-top:0;"></h3>
+      <div id="klien-body"></div>
+      <div class="actions-row" style="margin-top:14px;">
+        <button class="btn" id="klien-buat-laporan">Isi Laporan Konseling</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Modal formulir laporan ===================== -->
+  <div class="modal-backdrop hidden" id="lapor-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <button class="close-x" id="lapor-close" aria-label="Tutup">&times;</button>
+      <h3 style="margin-top:0;">Formulir Laporan Pelaksanaan Konseling</h3>
+      <p class="sub" id="lp-klien" style="margin-top:-6px;"></p>
+      <div id="error-banner" class="banner danger hidden"></div>
+      <form id="lapor-form" novalidate>
+        <div class="field">
+          <label for="lp-nama">Nama klien (otomatis)</label>
+          <input type="text" id="lp-nama" readonly>
+        </div>
+        <div class="sched-row">
+          <div class="field">
+            <label for="lp-tanggal">Tanggal pelaksanaan</label>
+            <input type="date" id="lp-tanggal" required>
+          </div>
+          <div class="field">
+            <label for="lp-waktu">Waktu pelaksanaan (WIB)</label>
+            <select id="lp-waktu"></select>
+          </div>
+        </div>
+        <div class="sched-row">
+          <div class="field">
+            <label for="lp-jenis">Jenis pelaksanaan</label>
+            <select id="lp-jenis">
+              <option value="Online">Online</option>
+              <option value="Offline">Offline</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="lp-unit">Unit penugasan konselor</label>
+            <input type="text" id="lp-unit" readonly>
+          </div>
+        </div>
+        <div class="field">
+          <label for="lp-sesi">Sesi jadwal terkait <span class="hint">(opsional)</span></label>
+          <select id="lp-sesi"><option value="">- tanpa sesi terkait -</option></select>
+        </div>
+        <div class="field">
+          <label for="lp-inti">Permasalahan inti</label>
+          <select id="lp-inti">
+            <option>Personal</option><option>Keluarga</option><option>Pertemanan</option>
+            <option>Pasangan/Pacar</option><option>Akademik</option><option>Ekonomi</option>
+            <option>Lainnya</option>
+          </select>
+        </div>
+        <div class="field hidden" id="lp-inti-lain-wrap">
+          <label for="lp-inti-lain">Tulis permasalahan (Lainnya)</label>
+          <input type="text" id="lp-inti-lain" maxlength="120">
+        </div>
+        <div class="field">
+          <label for="lp-gambaran">Gambaran permasalahan</label>
+          <textarea id="lp-gambaran" rows="3" placeholder="Deskripsi permasalahan yang dialami klien"></textarea>
+        </div>
+        <div class="field">
+          <label for="lp-penanganan">Penanganan yang dilakukan</label>
+          <textarea id="lp-penanganan" rows="3" placeholder="Tindakan atau pendekatan konseling yang diberikan"></textarea>
+        </div>
+        <div class="field">
+          <label for="lp-saran">Saran yang diberikan</label>
+          <textarea id="lp-saran" rows="2" placeholder="Rekomendasi atau arahan kepada klien"></textarea>
+        </div>
+        <div class="field">
+          <label for="lp-tindak">Tindak lanjut</label>
+          <select id="lp-tindak">
+            <option value="tidak">Tidak</option>
+            <option value="ya">Ya</option>
+          </select>
+        </div>
+
+        <div id="lp-tl-ekstra" class="hidden">
+          <div class="field">
+            <label for="lp-alasan">Alasan membutuhkan tindak lanjut</label>
+            <textarea id="lp-alasan" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label for="lp-rekomendasi">Rekomendasi tindakan selanjutnya</label>
+            <textarea id="lp-rekomendasi" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label for="lp-antrean">Apakah klien perlu masuk kembali ke antrean?</label>
+            <select id="lp-antrean">
+              <option value="ya">Ya, masukkan kembali ke antrean</option>
+              <option value="tidak">Tidak, cukup ditangani langsung</option>
+            </select>
+          </div>
+          <div class="field" id="lp-kons-wrap">
+            <label for="lp-kons">Apakah klien tetap ditangani konselor yang sama?</label>
+            <select id="lp-kons">
+              <option value="sama">Ya, tetap ditangani saya (konselor yang sama)</option>
+              <option value="lain">Tidak - saya merekomendasikan pergantian konselor</option>
+            </select>
+          </div>
+          <div class="field hidden" id="lp-ganti-wrap">
+            <label for="lp-ganti">Alasan pergantian konselor <span class="hint">(jika ada)</span></label>
+            <textarea id="lp-ganti" rows="2" placeholder="mis. klien lebih nyaman dengan konselor perempuan"></textarea>
+          </div>
+        </div>
+
+        <div class="field hidden" id="lp-keterangan-wrap">
+          <label for="lp-keterangan">Keterangan revisi <span class="hint">(muncul pada riwayat revisi)</span></label>
+          <input type="text" id="lp-keterangan" maxlength="500" placeholder="mis. memperjelas penanganan sesi pertama">
+        </div>
+
+        <p id="lp-msg" class="form-msg" role="status" aria-live="polite"></p>
+        <div class="actions-row">
+          <button type="submit" class="btn" id="lp-save">Kirim Laporan</button>
+        </div>
+        <p class="sub">Setelah dikirim, laporan <strong>langsung tersimpan sebagai arsip</strong> tanpa menunggu
+          persetujuan admin. Rekomendasi tindak lanjut masuk ke menu admin
+          <strong>Persetujuan Tindak Lanjut</strong>. Bila ada kesalahan, Anda dapat merevisi laporan
+          dari daftar "Riwayat Konseling &amp; Laporan Saya".</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== Modal detail laporan (read-only + riwayat revisi) ===================== -->
+  <div class="modal-backdrop hidden" id="lapview-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <button class="close-x" id="lapview-close" aria-label="Tutup">&times;</button>
+      <h3 style="margin-top:0;">Detail Laporan Saya</h3>
+      <div id="lapview-body"></div>
+      <div class="actions-row">
+        <button class="btn ghost" id="lapview-pdf">Unduh PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="inner"><div>UPA BK UTM - Dashboard Konselor</div></div>
+  </footer>
+
+  <script src="/static/js/common.js?v=1"></script>
+  <script src="/static/js/konselor.js?v=2"></script>
+</body>
+</html>

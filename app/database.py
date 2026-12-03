@@ -60,11 +60,52 @@ def run_migrations() -> None:
     tabel lama perlu ALTER TABLE manual. Dipanggil otomatis oleh init_db().
     """
     insp = inspect(engine)
-    if "followups" in insp.get_table_names():
-        cols = {c["name"] for c in insp.get_columns("followups")}
-        if "petugas_id" not in cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE followups ADD COLUMN petugas_id INTEGER"))
+    tables = set(insp.get_table_names())
+
+    def _ensure_columns(table: str, kolom: dict[str, str]) -> None:
+        """Tambah kolom yang belum ada pada `table` (idempoten)."""
+        if table not in tables:
+            return
+        cols = {c["name"] for c in insp.get_columns(table)}
+        with engine.begin() as conn:
+            for name, ddl in kolom.items():
+                if name not in cols:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+    _ensure_columns("followups", {
+        "petugas_id": "INTEGER",
+        "prioritas_override": "VARCHAR(20)",
+    })
+
+    # ---- migrasi v2 (revisi & pengembangan) ----
+    _ensure_columns("users", {"email": "VARCHAR(120)"})
+    _ensure_columns("petugas", {
+        "email": "VARCHAR(120)",
+        "telepon": "VARCHAR(30)",
+        "unit_penugasan": "VARCHAR(120)",
+        "user_id": "INTEGER",
+    })
+    _ensure_columns("registrations", {
+        "status_pengguna": "VARCHAR(20) DEFAULT 'mahasiswa' NOT NULL",
+        "nip": "VARCHAR(30)",
+        "fakultas": "VARCHAR(120)",
+        "program_studi": "VARCHAR(120)",
+        "identitas_lain": "VARCHAR(120)",
+        "jenis_kelamin": "VARCHAR(20)",
+        "no_whatsapp": "VARCHAR(30)",
+        "no_telepon_darurat": "VARCHAR(30)",
+    })
+
+    # ---- migrasi v3 (laporan tanpa approval + persetujuan tindak lanjut) ----
+    _ensure_columns("counseling_reports", {
+        "rekomendasi_ganti_konselor": "BOOLEAN",
+        "alasan_ganti_konselor": "TEXT",
+    })
+    # CMS: nilai draf terpisah agar konten tayang TIDAK tertimpa saat editor
+    # menyimpan pratinjau/draf sebelum diterbitkan.
+    _ensure_columns("site_settings", {
+        "draft_value": "TEXT",
+    })
 
 
 def init_db() -> None:

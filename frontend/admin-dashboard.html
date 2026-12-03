@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard Admin - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=4">
+  <link rel="stylesheet" href="/static/css/style.css?v=8">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
   <header class="site-header">
     <div class="inner">
       <a class="brand" href="/">
-        <img class="brand-logo" src="/static/img/logo.jpg" alt="Logo UPA BK UTM">
+        <img class="brand-logo" id="brand-logo" src="/static/img/logo.jpg" alt="Logo UPA BK UTM">
         <div><strong>UPA BK UTM</strong><span>Dashboard Admin</span></div>
       </a>
       <nav class="top-nav">
@@ -26,8 +26,7 @@
             </div>
             <p class="remind-note">
               Sesi dalam masa H-1 hari (&le; 24 jam) atau H-1 jam (&le; 60 menit) ditandai.
-              Notifikasi browser muncul otomatis untuk masa H-1 jam; gunakan tombol
-              di tiap sesi untuk mengirim pengingat WhatsApp ke mahasiswa &amp; konselor.
+              Gunakan tombol di tiap sesi untuk mengirim pengingat WhatsApp ke mahasiswa &amp; konselor.
             </p>
             <div id="remind-list"></div>
             <p id="remind-empty" class="sub hidden">Tidak ada sesi dalam 7 hari ke depan.</p>
@@ -39,266 +38,648 @@
     </div>
   </header>
 
-  <main>
-    <!-- ===================== Statistik ===================== -->
-    <section>
-      <h2 class="section">Ringkasan Layanan</h2>
-      <p class="sub">Statistik agregat pendaftaran, skrining, dan obrolan.</p>
-      <div class="stats-grid" id="stats-grid"></div>
-    </section>
+  <div class="admin-shell">
+    <!-- ===================== Sidebar navigasi (11 menu) ===================== -->
+    <nav class="sidebar" id="sidebar" aria-label="Menu admin">
+      <div class="side-title">Menu Utama</div>
+      <a class="side-link active" data-menu="dashboard" href="#dashboard">🏠 Dashboard</a>
+      <a class="side-link" data-menu="antrean" href="#antrean">📋 Antrean &amp; Penjadwalan</a>
+      <a class="side-link" data-menu="pengguna" href="#pengguna">👥 Data Pengguna</a>
+      <a class="side-link" data-menu="konselor" href="#konselor">🧑‍⚕️ Manajemen Konselor</a>
+      <a class="side-link" data-menu="admin" href="#admin" data-role="admin">🛡️ Manajemen Admin</a>
+      <a class="side-link" data-menu="laporan" href="#laporan">📝 Laporan Evaluasi Konseling</a>
+      <a class="side-link" data-menu="tindaklanjut" href="#tindaklanjut">✅ Persetujuan Tindak Lanjut</a>
+      <a class="side-link" data-menu="statistik" href="#statistik">📊 Statistik &amp; Analisis</a>
+      <div class="side-title">Konten &amp; Sistem</div>
+      <a class="side-link" data-menu="beranda" href="#beranda">🌐 Manajemen Konten Website</a>
+      <a class="side-link" data-menu="ekspor" href="#ekspor">📤 Laporan &amp; Ekspor Data</a>
+      <a class="side-link" data-menu="sistem" href="#sistem">⚙️ Pengaturan Sistem</a>
+      <div class="side-role" id="side-role"></div>
+    </nav>
 
-    <!-- ===================== Jadwal (kalender mingguan & bulanan) ===================== -->
-    <section class="card" id="sec-jadwal">
-      <h2 class="section">Jadwal Konseling</h2>
-      <p class="sub">
-        Sesi konseling yang sudah dikonfirmasi (bukan preferensi awal mahasiswa).
-        Penanganan darurat diprioritaskan pada antrean di bawah, namun keputusan
-        menugaskan konselor tetap di tangan admin.
-      </p>
-      <div class="cal-toolbar">
-        <div class="view-tabs" role="tablist" aria-label="Tampilan kalender">
-          <button class="vt-btn active" id="view-week" type="button">Minggu</button>
-          <button class="vt-btn" id="view-month" type="button">Bulan</button>
+    <main class="admin-content">
+      <!-- ===================== 1. DASHBOARD ===================== -->
+      <section class="menu-panel" id="menu-dashboard">
+        <h2 class="section">Dashboard</h2>
+        <p class="sub">Ringkasan layanan terkini (data aktual dari sistem).</p>
+        <div class="stats-grid" id="dash-stats"></div>
+        <div class="two-col" style="margin-top:16px;">
+          <div class="card">
+            <h3 style="margin-top:0;">Grafik Pengguna per Fakultas</h3>
+            <div id="dash-grafik"></div>
+          </div>
+          <div>
+            <div class="card" style="margin-bottom:14px;">
+              <h3 style="margin-top:0;">Jadwal Terdekat</h3>
+              <div class="mini-list" id="dash-jadwal"></div>
+            </div>
+            <div class="card">
+              <h3 style="margin-top:0;">Antrean Prioritas Teratas</h3>
+              <div class="mini-list" id="dash-antrean"></div>
+            </div>
+          </div>
         </div>
-        <div class="cal-nav" id="nav-week">
-          <button class="btn ghost small" id="wk-prev">&larr; Minggu lalu</button>
-          <button class="btn ghost small" id="wk-today">Minggu ini</button>
-          <button class="btn ghost small" id="wk-next">Minggu depan &rarr;</button>
-          <span class="cal-label" id="wk-label">-</span>
+        <div class="card" style="margin-top:14px;">
+          <h3 style="margin-top:0;">Pendaftaran Terbaru</h3>
+          <div class="mini-list" id="dash-terbaru"></div>
         </div>
-        <div class="cal-nav hidden" id="nav-month">
-          <button class="btn ghost small" id="mo-prev">&larr; Bulan lalu</button>
-          <button class="btn ghost small" id="mo-today">Bulan ini</button>
-          <button class="btn ghost small" id="mo-next">Bulan depan &rarr;</button>
-          <span class="cal-label" id="mo-label">-</span>
-        </div>
-        <div class="field cal-filter">
-          <label for="wk-petugas">Filter konselor</label>
-          <select id="wk-petugas"><option value="">Semua konselor</option></select>
-        </div>
-      </div>
-      <div id="week-grid" class="week-grid" aria-live="polite"></div>
-      <div id="month-grid" class="month-grid hidden" aria-live="polite"></div>
-      <div id="cal-legend" class="cal-legend hidden">
-        <span><i class="lg lg-today"></i>Hari ini</span>
-        <span><i class="lg lg-darurat"></i>Kasus darurat</span>
-        <span><i class="lg lg-tinggi"></i>DASS-21 berat</span>
-        <span><i class="lg lg-normal"></i>Normal</span>
-        <span>Klik sesi untuk membuka detail kasus</span>
-      </div>
-      <p id="wk-empty" class="sub hidden" style="margin-top:10px;">
-        Belum ada sesi pada periode ini. Gunakan antrean prioritas di bawah untuk menjadwalkan.
-      </p>
-    </section>
+      </section>
 
-    <!-- ===================== Antrean prioritas penjadwalan ===================== -->
-    <section class="card" id="sec-antrean">
-      <h2 class="section">Antrean Prioritas Penjadwalan</h2>
-      <p class="sub">
-        Kasus darurat (eskalasi krisis) otomatis tampil paling atas, disusul kasus
-        dengan skrining DASS-21 kategori berat, lalu yang paling lama menunggu.
-        Sistem hanya MENUSULKAN urutan - pemilihan konselor dan slot tetap ditentukan admin.
-      </p>
-      <div class="queue-summary" id="queue-summary"></div>
-      <div id="queue-list"></div>
-      <p id="queue-empty" class="sub hidden" style="margin-top:10px;">
-      Tidak ada kasus yang menunggu penjadwalan. Bagus!
-      </p>
-    </section>
-
-    <!-- ===================== Filter & tabel ===================== -->
-    <section class="card">
-      <h2 class="section">Antrean Tindak Lanjut Mahasiswa</h2>
-      <p class="sub">Diurutkan berdasarkan prioritas (eskalasi paling atas). Klik baris untuk melihat detail.</p>
-
-      <div class="filter-bar">
-        <div class="field">
-          <label for="f-search">Cari nama/NIM</label>
-          <input type="text" id="f-search" placeholder="mis. Andi / 2101101">
-        </div>
-        <div class="field">
-          <label for="f-status">Status</label>
-          <select id="f-status">
-            <option value="">Semua status</option>
-            <option value="perlu_ditinjau_segera">Perlu Ditinjau Segera</option>
-            <option value="menunggu_ditinjau">Menunggu Ditinjau</option>
-            <option value="sedang_diproses">Sedang Diproses</option>
-            <option value="dijadwalkan">Dijadwalkan</option>
-            <option value="selesai">Selesai</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="f-layanan">Jenis layanan</label>
-          <select id="f-layanan"><option value="">Semua layanan</option></select>
-        </div>
-        <div class="field">
-          <label for="f-petugas">Petugas penangani</label>
-          <select id="f-petugas">
-            <option value="">Semua penangan</option>
-            <option value="tanpa">Belum ada penangani</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="f-from">Dari tanggal</label>
-          <input type="date" id="f-from">
-        </div>
-        <div class="field">
-          <label for="f-to">Sampai tanggal</label>
-          <input type="date" id="f-to">
-        </div>
-        <div class="field">
-          <label for="f-sort">Urutkan</label>
-          <select id="f-sort">
-            <option value="priority">Prioritas</option>
-            <option value="terbaru">Terbaru</option>
-            <option value="terlama">Terlama</option>
-          </select>
-        </div>
-        <div class="field">
-          <button class="btn small" id="apply-btn" style="width:100%;">Terapkan</button>
-        </div>
-      </div>
-
-      <div style="overflow-x:auto;margin-top:16px;">
-        <table class="data" id="reg-table">
-          <thead>
-            <tr>
-              <th>Nama</th><th>NIM</th><th>Layanan</th><th>Preferensi</th>
-              <th>Status</th><th>Petugas</th><th>Skor D/A/S</th><th>Tanggal Daftar</th>
-            </tr>
-          </thead>
-          <tbody id="reg-tbody"></tbody>
-        </table>
-      </div>
-      <p id="reg-empty" class="sub hidden" style="margin-top:12px;">Tidak ada data yang cocok dengan filter.</p>
-      <div class="actions-row">
-        <button class="btn ghost small" id="prev-btn">&larr; Sebelumnya</button>
-        <span id="page-info" style="align-self:center;color:var(--muted);font-size:0.9rem;"></span>
-        <button class="btn ghost small" id="next-btn">Selanjutnya &rarr;</button>
-      </div>
-    </section>
-
-    <!-- ===================== Kelola petugas ===================== -->
-    <section class="card">
-      <h2 class="section">Petugas Penangani</h2>
-      <p class="sub">
-        Direktori staf/konselor yang dapat ditugaskan sebagai penanggung jawab kasus.
-        Ini bukan akun login - hanya daftar nama untuk menandai siapa yang menangani.
-      </p>
-      <div class="filter-bar">
-        <div class="field">
-          <label for="p-nama">Nama petugas</label>
-          <input type="text" id="p-nama" placeholder="mis. Ratna Wulandari, M.Psi">
-        </div>
-        <div class="field">
-          <label for="p-peran">Peran</label>
-          <input type="text" id="p-peran" placeholder="Konselor / Psikolog / Parapiawai">
-        </div>
-        <div class="field">
-          <label for="p-kontak">Kontak (opsional)</label>
-          <input type="text" id="p-kontak" placeholder="email / WhatsApp">
-        </div>
-        <div class="field">
-          <button class="btn small" id="p-add" style="width:100%;">+ Tambah Petugas</button>
-        </div>
-      </div>
-      <p id="p-msg" class="form-msg" role="status" aria-live="polite"></p>
-      <div style="overflow-x:auto;margin-top:12px;">
-        <table class="data" id="petugas-table">
-          <thead>
-            <tr><th>Nama</th><th>Peran</th><th>Kontak</th><th>Kasus</th><th>Status</th><th>Aksi</th></tr>
-          </thead>
-          <tbody id="petugas-tbody"></tbody>
-        </table>
-      </div>
-      <p id="petugas-empty" class="sub hidden" style="margin-top:12px;">
-        Belum ada petugas. Tambahkan nama staf di atas, lalu tugaskan pada tiap kasus.
-      </p>
-    </section>
-
-    <!-- ===================== Manajemen akun admin ===================== -->
-    <section class="card">
-      <h2 class="section">Manajemen Akun Admin</h2>
-      <p class="sub">
-        Tentukan siapa yang boleh login (aktifkan/nonaktifkan), lengkapi profil
-        (nama, NIM, fakultas), catat nomor WhatsApp untuk reset sandi, dan atur
-        masa aktif akun. Akun nonaktif/kedaluwarsa langsung tidak bisa masuk.
-      </p>
-      <div class="filter-bar">
-        <div class="field">
-          <label for="a-username">Username</label>
-          <input type="text" id="a-username" placeholder="mis. konselor01">
-        </div>
-        <div class="field">
-          <label for="a-pass">Kata sandi awal (min. 8)</label>
-          <input type="text" id="a-pass" placeholder="sandi kuat">
-        </div>
-        <div class="field">
-          <label for="a-nama">Nama lengkap</label>
-          <input type="text" id="a-nama" placeholder="mis. Dewi Lestari, S.Psi">
-        </div>
-        <div class="field">
-          <label for="a-nim">NIM</label>
-          <input type="text" id="a-nim" placeholder="mis. 2101101999">
-        </div>
-        <div class="field">
-          <label for="a-fak">Fakultas</label>
-          <input type="text" id="a-fak" placeholder="mis. Fakultas Psikologi">
-        </div>
-        <div class="field">
-          <label for="a-wa">No. WhatsApp</label>
-          <input type="text" id="a-wa" placeholder="08123456789">
-        </div>
-        <div class="field">
-          <label for="a-masa">Masa aktif s.d. (opsional)</label>
-          <input type="date" id="a-masa">
-        </div>
-        <div class="field">
-          <button class="btn small" id="a-add" style="width:100%;">+ Tambah Admin</button>
-        </div>
-      </div>
-      <p id="a-msg" class="form-msg" role="status" aria-live="polite"></p>
-      <div style="overflow-x:auto;margin-top:12px;">
-        <table class="data" id="admins-table">
-          <thead>
-            <tr>
-              <th>Username</th><th>Nama</th><th>NIM</th><th>Fakultas</th>
-              <th>No. WhatsApp</th><th>Masa Aktif</th><th>Status</th><th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody id="admins-tbody"></tbody>
-        </table>
-      </div>
-      <p id="admins-empty" class="sub hidden" style="margin-top:12px;">
-        Belum ada akun admin lain.
-      </p>
-    </section>
-
-    <!-- ===================== Ekspor ===================== -->
-    <section class="card">
-      <h2 class="section">Ekspor Data</h2>
-      <p class="sub">
-        Ekspor terbatas: versi standar tanpa kolom sensitif. Versi lengkap (keluhan + skor
-        DASS-21) memerlukan konfirmasi dan setiap ekspor dicatat pada log audit.
-      </p>
-      <div class="actions-row">
-        <button class="btn small" id="export-basic">Ekspor CSV (standar)</button>
-        <button class="btn danger small" id="export-sensitive">Ekspor CSV (termasuk data sensitif)</button>
-      </div>
-      <div id="confirm-sensitive" class="card hidden" style="margin-top:14px;background:var(--danger-soft);border-color:#E57368;">
-        <p style="margin:0 0 12px;">
-          <strong>Konfirmasi:</strong> ekspor ini memuat keluhan dan skor DASS-21 (data sensitif).
-          Pastikan penggunaannya sesuai kebijakan privasi UPA BK. Lanjutkan?
+      <!-- ===================== 2. ANTREAN & PENJADWALAN ===================== -->
+      <section class="menu-panel hidden" id="menu-antrean">
+        <h2 class="section">Antrean &amp; Penjadwalan</h2>
+        <p class="sub">
+          Antrean dipisah berdasarkan tingkat risiko. Kasus URGENT wajib ditinjau dan
+          dijadwalkan terlebih dahulu. Keputusan penugasan konselor tetap di tangan admin.
         </p>
-        <div class="actions-row" style="margin-top:0;">
-          <button class="btn danger small" id="export-yes">Ya, lanjutkan ekspor</button>
-          <button class="btn ghost small" id="export-no">Batal</button>
-        </div>
-      </div>
-    </section>
-  </main>
 
-  <!-- ===================== Modal detail ===================== -->
+        <div class="queue-tabs" role="tablist" aria-label="Kategori antrean">
+          <button id="tab-urgent" type="button">Urgent<span class="q-badge" id="q-badge-urgent">0</span></button>
+          <button id="tab-reguler" type="button" class="active">Reguler<span class="q-badge" id="q-badge-reguler">0</span></button>
+        </div>
+        <div id="antrean-list"></div>
+        <p id="antrean-empty" class="sub hidden" style="margin-top:10px;">Tidak ada kasus dalam kategori ini.</p>
+
+        <div class="card" id="sec-jadwal" style="margin-top:22px;">
+          <h2 class="section">Kalender Jadwal Konseling</h2>
+          <div class="cal-toolbar">
+            <div class="view-tabs" role="tablist" aria-label="Tampilan kalender">
+              <button class="vt-btn active" id="view-week" type="button">Minggu</button>
+              <button class="vt-btn" id="view-month" type="button">Bulan</button>
+            </div>
+            <div class="cal-nav" id="nav-week">
+              <button class="btn ghost small" id="wk-prev">&larr; Minggu lalu</button>
+              <button class="btn ghost small" id="wk-today">Minggu ini</button>
+              <button class="btn ghost small" id="wk-next">Minggu depan &rarr;</button>
+              <span class="cal-label" id="wk-label">-</span>
+            </div>
+            <div class="cal-nav hidden" id="nav-month">
+              <button class="btn ghost small" id="mo-prev">&larr; Bulan lalu</button>
+              <button class="btn ghost small" id="mo-today">Bulan ini</button>
+              <button class="btn ghost small" id="mo-next">Bulan depan &rarr;</button>
+              <span class="cal-label" id="mo-label">-</span>
+            </div>
+            <div class="field cal-filter">
+              <label for="wk-petugas">Filter konselor</label>
+              <select id="wk-petugas"><option value="">Semua konselor</option></select>
+            </div>
+          </div>
+          <div id="week-grid" class="week-grid" aria-live="polite"></div>
+          <div id="month-grid" class="month-grid hidden" aria-live="polite"></div>
+          <div id="cal-legend" class="cal-legend hidden">
+            <span><i class="lg lg-today"></i>Hari ini</span>
+            <span><i class="lg lg-darurat"></i>Kasus darurat</span>
+            <span><i class="lg lg-tinggi"></i>DASS-21 berat</span>
+            <span><i class="lg lg-normal"></i>Normal</span>
+            <span>Klik sesi untuk membuka detail kasus</span>
+          </div>
+          <p id="wk-empty" class="sub hidden" style="margin-top:10px;">
+            Belum ada sesi pada periode ini.
+          </p>
+        </div>
+      </section>
+
+      <!-- ===================== 3. DATA PENGGUNA ===================== -->
+      <section class="menu-panel hidden" id="menu-pengguna">
+        <h2 class="section">Data Pengguna</h2>
+        <p class="sub">
+          Seluruh pendaftar layanan. Diurutkan berdasarkan prioritas (eskalasi paling atas).
+          Klik baris untuk melihat detail lengkap, menugaskan konselor, mengubah status,
+          atau menjadwalkan sesi.
+        </p>
+
+        <div class="filter-grid">
+          <div class="field">
+            <label for="f-search">Cari nama/identitas</label>
+            <input type="text" id="f-search" placeholder="mis. Andi / 2101101">
+          </div>
+          <div class="field">
+            <label for="f-status">Status antrean</label>
+            <select id="f-status"><option value="">Semua status</option></select>
+          </div>
+          <div class="field">
+            <label for="f-layanan">Jenis layanan</label>
+            <select id="f-layanan"><option value="">Semua layanan</option></select>
+          </div>
+          <div class="field">
+            <label for="f-statuspengguna">Status pengguna</label>
+            <select id="f-statuspengguna">
+              <option value="">Semua</option>
+              <option value="mahasiswa">Mahasiswa</option>
+              <option value="dosen">Dosen</option>
+              <option value="umum">Umum</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-petugas">Konselor</label>
+            <select id="f-petugas">
+              <option value="">Semua konselor</option>
+              <option value="tanpa">Belum ditugaskan</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-from">Dari tanggal</label>
+            <input type="date" id="f-from">
+          </div>
+          <div class="field">
+            <label for="f-to">Sampai tanggal</label>
+            <input type="date" id="f-to">
+          </div>
+          <div class="field">
+            <label for="f-sort">Urutkan</label>
+            <select id="f-sort">
+              <option value="priority">Prioritas</option>
+              <option value="terbaru">Terbaru</option>
+              <option value="terlama">Terlama</option>
+            </select>
+          </div>
+          <div class="field">
+            <button class="btn small" id="apply-btn" style="width:100%;">Terapkan</button>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;margin-top:16px;">
+          <table class="data" id="reg-table">
+            <thead>
+              <tr>
+                <th>Nama</th><th>Identitas</th><th>Status</th><th>Fakultas</th>
+                <th>Layanan</th><th>Status Antrean</th><th>Konselor</th><th>Tanggal Daftar</th>
+              </tr>
+            </thead>
+            <tbody id="reg-tbody"></tbody>
+          </table>
+        </div>
+        <p id="reg-empty" class="sub hidden" style="margin-top:12px;">Tidak ada data yang cocok dengan filter.</p>
+        <div class="actions-row">
+          <button class="btn ghost small" id="prev-btn">&larr; Sebelumnya</button>
+          <span id="page-info" style="align-self:center;color:var(--muted);font-size:0.9rem;"></span>
+          <button class="btn ghost small" id="next-btn">Selanjutnya &rarr;</button>
+        </div>
+
+        <div class="card" style="margin-top:22px;">
+          <h2 class="section">Petugas Penangani (tanpa akun)</h2>
+          <p class="sub">
+            Direktori staf/konselor TANPA akun login yang dapat ditugaskan sebagai penanggung
+            jawab kasus. Untuk konselor dengan akun login, gunakan menu <strong>Manajemen Konselor</strong>.
+          </p>
+          <div class="filter-grid">
+            <div class="field">
+              <label for="p-nama">Nama petugas</label>
+              <input type="text" id="p-nama" placeholder="mis. Ratna Wulandari, M.Psi">
+            </div>
+            <div class="field">
+              <label for="p-peran">Peran</label>
+              <input type="text" id="p-peran" placeholder="Konselor / Psikolog / Parapiawai">
+            </div>
+            <div class="field">
+              <label for="p-kontak">Kontak (opsional)</label>
+              <input type="text" id="p-kontak" placeholder="email / WhatsApp">
+            </div>
+            <div class="field">
+              <button class="btn small" id="p-add" style="width:100%;">+ Tambah Petugas</button>
+            </div>
+          </div>
+          <p id="p-msg" class="form-msg" role="status" aria-live="polite"></p>
+          <div style="overflow-x:auto;margin-top:12px;">
+            <table class="data" id="petugas-table">
+              <thead>
+                <tr><th>Nama</th><th>Peran</th><th>Kontak</th><th>Kasus</th><th>Status</th><th>Aksi</th></tr>
+              </thead>
+              <tbody id="petugas-tbody"></tbody>
+            </table>
+          </div>
+          <p id="petugas-empty" class="sub hidden" style="margin-top:12px;">
+            Belum ada petugas. Tambahkan nama staf di atas, lalu tugaskan pada tiap kasus.
+          </p>
+        </div>
+      </section>
+
+      <!-- ===================== 4. MANAJEMEN KONSELOR ===================== -->
+      <section class="menu-panel hidden" id="menu-konselor">
+        <h2 class="section">Manajemen Konselor</h2>
+        <p class="sub">
+          Konselor memiliki akun login sendiri dan hanya melihat klien yang ditugaskan
+          kepadanya. Menonaktifkan akun membuat konselor tidak bisa login dan tidak
+          tersedia untuk penugasan baru.
+        </p>
+
+        <div class="card" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;">Tambah Konselor Baru</h3>
+          <div class="filter-grid">
+            <div class="field"><label for="k-username">Username</label><input type="text" id="k-username" placeholder="mis. konselor01"></div>
+            <div class="field"><label for="k-pass">Kata sandi awal (min. 8)</label><input type="text" id="k-pass" placeholder="sandi kuat"></div>
+            <div class="field"><label for="k-nama">Nama lengkap</label><input type="text" id="k-nama" placeholder="mis. Dewi Lestari, S.Psi"></div>
+            <div class="field"><label for="k-email">Email</label><input type="text" id="k-email" placeholder="dewi@trunojoyo.ac.id"></div>
+            <div class="field"><label for="k-telepon">Nomor telepon</label><input type="text" id="k-telepon" placeholder="08123456789"></div>
+            <div class="field"><label for="k-unit">Unit penugasan</label><input type="text" id="k-unit" placeholder="mis. UPA BK UTM"></div>
+            <div class="field"><button class="btn small" id="k-add" style="width:100%;">+ Tambah Konselor</button></div>
+          </div>
+          <p id="k-msg" class="form-msg" role="status" aria-live="polite"></p>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table class="data" id="konselor-table">
+            <thead>
+              <tr>
+                <th>Username</th><th>Nama</th><th>Email</th><th>Telepon</th>
+                <th>Unit Penugasan</th><th>Kasus</th><th>Status</th><th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="konselor-tbody"></tbody>
+          </table>
+        </div>
+        <p id="konselor-empty" class="sub hidden" style="margin-top:12px;">Belum ada konselor.</p>
+      </section>
+
+      <!-- ===================== 5. MANAJEMEN ADMIN ===================== -->
+      <section class="menu-panel hidden" id="menu-admin">
+        <h2 class="section">Manajemen Admin</h2>
+        <p class="sub">
+          Kelola akun staff dan hak akses (RBAC): <strong>Super Admin</strong> (seluruh akses),
+          <strong>Admin</strong> (antrean, pengguna, jadwal, laporan), dan
+          <strong>Pengelola Konten</strong> (beranda &amp; event). Hanya Super Admin dapat mengelola halaman ini.
+        </p>
+
+        <div class="card" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;">Tambah Akun Staff</h3>
+          <div class="filter-grid">
+            <div class="field"><label for="a-username">Username</label><input type="text" id="a-username" placeholder="mis. admin02"></div>
+            <div class="field"><label for="a-pass">Kata sandi awal (min. 8)</label><input type="text" id="a-pass" placeholder="sandi kuat"></div>
+            <div class="field">
+              <label for="a-role">Role / hak akses</label>
+              <select id="a-role">
+                <option value="admin_layanan">Admin (antrean, jadwal, laporan)</option>
+                <option value="pengelola_konten">Pengelola Konten (beranda &amp; event)</option>
+                <option value="admin">Super Admin (seluruh akses)</option>
+              </select>
+            </div>
+            <div class="field"><label for="a-nama">Nama lengkap</label><input type="text" id="a-nama" placeholder="mis. Dewi Lestari, S.Psi"></div>
+            <div class="field"><label for="a-email">Email</label><input type="text" id="a-email" placeholder="dewi@trunojoyo.ac.id"></div>
+            <div class="field"><label for="a-wa">No. WhatsApp (opsional)</label><input type="text" id="a-wa" placeholder="08123456789"></div>
+            <div class="field"><button class="btn small" id="a-add" style="width:100%;">+ Tambah Akun</button></div>
+          </div>
+          <p id="a-msg" class="form-msg" role="status" aria-live="polite"></p>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table class="data" id="admins-table">
+            <thead>
+              <tr>
+                <th>Username</th><th>Nama</th><th>Role</th><th>Email</th>
+                <th>Status</th><th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="admins-tbody"></tbody>
+          </table>
+        </div>
+        <p id="admins-empty" class="sub hidden" style="margin-top:12px;">Belum ada akun staff lain.</p>
+      </section>
+
+      <!-- ===================== 6. LAPORAN KONSELING ===================== -->
+      <section class="menu-panel hidden" id="menu-laporan">
+        <h2 class="section">Laporan Evaluasi Konseling</h2>
+        <p class="sub">
+          Arsip laporan pelaksanaan konseling yang dikirim langsung oleh konselor -
+          <strong>tanpa persetujuan admin</strong>. Admin dapat melihat hasil evaluasi,
+          membuka detail, mengunduh PDF, dan melihat riwayat revisi. Keputusan atas
+          rekomendasi tindak lanjut ada di menu <strong>Persetujuan Tindak Lanjut</strong>.
+        </p>
+        <div class="filter-grid">
+          <div class="field">
+            <label for="lap-status">Status laporan</label>
+            <select id="lap-status">
+              <option value="">Semua status</option>
+              <option value="terkirim">Terkirim (arsip)</option>
+              <option value="menunggu_tinjauan">Menunggu Tinjauan (data lama)</option>
+              <option value="disetujui">Disetujui (data lama)</option>
+              <option value="perlu_revisi">Perlu Revisi (data lama)</option>
+              <option value="ditolak">Ditolak (data lama)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="lap-q">Cari (klien/identitas/konselor)</label>
+            <input type="text" id="lap-q" placeholder="mis. Budi / 210110 / Rina">
+          </div>
+          <div class="field">
+            <button class="btn small" id="lap-refresh" style="width:100%;">Muat Ulang</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;margin-top:14px;">
+          <table class="data" id="laporan-table">
+            <thead>
+              <tr>
+                <th>Klien</th><th>Identitas</th><th>Konselor</th><th>Tanggal &amp; Jenis</th>
+                <th>Permasalahan</th><th>Tindak Lanjut</th><th>Status Rekomendasi</th>
+                <th>Revisi</th><th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="laporan-tbody"></tbody>
+          </table>
+        </div>
+        <p id="laporan-empty" class="sub hidden" style="margin-top:12px;">Belum ada laporan konseling.</p>
+      </section>
+
+      <!-- ===================== 6b. PERSETUJUAN TINDAK LANJUT ===================== -->
+      <section class="menu-panel hidden" id="menu-tindaklanjut">
+        <h2 class="section">Persetujuan Tindak Lanjut</h2>
+        <p class="sub">
+          Rekomendasi tindak lanjut yang diusulkan konselor lewat laporan evaluasi.
+          Admin menyetujui / menolak rekomendasi, memberi catatan keputusan, menentukan
+          konselor berikutnya, menetapkan jadwal tindak lanjut, dan memasukkan klien
+          kembali ke antrean bila diperlukan. Persetujuan ini <strong>berlaku hanya untuk
+          rekomendasi tindak lanjut</strong>, bukan untuk laporan evaluasi konselor.
+        </p>
+        <div class="stats-grid" id="tl-ringkas"></div>
+        <div class="filter-grid" style="margin-top:14px;">
+          <div class="field">
+            <label for="tl-status">Status rekomendasi</label>
+            <select id="tl-status">
+              <option value="">Semua status</option>
+              <option value="menunggu_keputusan">Menunggu Keputusan Admin</option>
+              <option value="disetujui">Disetujui</option>
+              <option value="ditolak">Ditolak</option>
+              <option value="selesai_ditindaklanjuti">Selesai Ditindaklanjuti</option>
+            </select>
+          </div>
+          <div class="field">
+            <button class="btn small" id="tl-refresh" style="width:100%;">Muat Ulang</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;margin-top:14px;">
+          <table class="data" id="tl-table">
+            <thead>
+              <tr>
+                <th>Klien</th><th>Konselor Pengusul</th><th>Rekomendasi</th>
+                <th>Tgl Sesi Asal</th><th>Status</th><th>Keputusan</th><th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tl-tbody"></tbody>
+          </table>
+        </div>
+        <p id="tl-empty" class="sub hidden" style="margin-top:12px;">Belum ada rekomendasi tindak lanjut.</p>
+      </section>
+
+      <!-- ===================== 7. STATISTIK & ANALISIS ===================== -->
+      <section class="menu-panel hidden" id="menu-statistik">
+        <h2 class="section">Statistik &amp; Analisis</h2>
+        <p class="sub">Grafik dihitung langsung dari database - bukan data dummy.</p>
+        <div class="card">
+          <div class="filter-grid">
+            <div class="field">
+              <label for="st-jenis">Data yang ditampilkan</label>
+              <select id="st-jenis">
+                <option value="fakultas">Pengguna per fakultas</option>
+                <option value="risiko">Kasus per tingkat risiko</option>
+                <option value="jenis_layanan">Pengguna per jenis layanan</option>
+                <option value="status_pengguna">Mahasiswa / Dosen / Umum</option>
+                <option value="status_antrean">Kasus per status antrean</option>
+                <option value="kategori">Permasalahan inti (dari laporan konselor)</option>
+                <option value="periode">Pendaftaran per periode</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="st-grafik">Jenis grafik</label>
+              <select id="st-grafik">
+                <option value="bar">Diagram Batang</option>
+                <option value="pie">Diagram Lingkaran</option>
+                <option value="keduanya">Keduanya</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="st-periode">Periode</label>
+              <select id="st-periode">
+                <option value="semua">Semua</option>
+                <option value="harian">14 hari terakhir</option>
+                <option value="tahunan">Tahun tertentu</option>
+              </select>
+            </div>
+            <div class="field" id="st-tahun-wrap" style="display:none;">
+              <label for="st-tahun">Tahun</label>
+              <input type="number" id="st-tahun" min="2020" max="2100" placeholder="mis. 2026">
+            </div>
+            <div class="field">
+              <label for="st-fakultas">Fakultas</label>
+              <select id="st-fakultas"><option value="">Seluruh fakultas</option></select>
+            </div>
+            <div class="field">
+              <button class="btn small" id="st-apply" style="width:100%;">Tampilkan</button>
+            </div>
+          </div>
+          <div id="st-hasil" style="margin-top:18px;"></div>
+        </div>
+        <div class="card" style="margin-top:16px;">
+          <h3 style="margin-top:0;">Ringkasan cepat</h3>
+          <div class="stats-grid" id="st-ringkas"></div>
+        </div>
+      </section>
+
+      <!-- ===================== 8. MANAJEMEN KONTEN WEBSITE ===================== -->
+      <section class="menu-panel hidden" id="menu-beranda">
+        <h2 class="section">Manajemen Konten Website</h2>
+        <p class="sub">
+          Kelola seluruh informasi halaman publik tanpa menyentuh kode: profil, visi-misi,
+          berita, event, informasi layanan, hingga tampilan. Konten berstatus
+          <strong>draft</strong> tidak tampil di publik hingga dipublikasikan; gunakan
+          <strong>Pratinjau</strong> untuk melihat hasilnya lebih dulu.
+        </p>
+
+        <div class="queue-tabs" role="tablist" aria-label="Bagian konten website">
+          <button id="kw-tab-profil" type="button" class="active">Profil &amp; Visi-Misi</button>
+          <button id="kw-tab-layanan" type="button">Layanan &amp; Kontak</button>
+          <button id="kw-tab-berita" type="button">Berita</button>
+          <button id="kw-tab-event" type="button">Event &amp; Kegiatan</button>
+          <button id="kw-tab-tampilan" type="button">Tampilan &amp; Publikasi</button>
+        </div>
+
+        <!-- A+B+D: Profil, visi-misi -->
+        <div class="card kw-panel" id="kw-profil">
+          <h3 style="margin-top:0;">Profil UPA BK</h3>
+          <div id="beranda-form-profil"></div>
+          <h3 style="margin-top:18px;">Visi &amp; Misi</h3>
+          <div id="beranda-form-visi"></div>
+          <p class="sub" style="margin:6px 0 0;">Misi ditulis <strong>satu poin per baris</strong>; urutan baris = urutan tampil.</p>
+        </div>
+
+        <!-- E: Informasi Layanan -->
+        <div class="card kw-panel hidden" id="kw-layanan">
+          <h3 style="margin-top:0;">Informasi Layanan</h3>
+          <div id="beranda-form-layanan"></div>
+        </div>
+
+        <!-- C: Berita -->
+        <div class="card kw-panel hidden" id="kw-berita">
+          <h3 style="margin-top:0;">Berita &amp; Artikel</h3>
+          <div class="filter-grid">
+            <div class="field"><label for="b-judul">Judul berita</label><input type="text" id="b-judul" placeholder="mis. UPA BK Buka Layanan Chatbot"></div>
+            <div class="field"><label for="b-tanggal">Tanggal publikasi</label><input type="date" id="b-tanggal"></div>
+            <div class="field"><label for="b-media">Gambar berita</label><select id="b-media"><option value="">Tanpa gambar</option></select></div>
+            <div class="field"><label for="b-status">Status</label>
+              <select id="b-status">
+                <option value="draft">Draft (belum tayang)</option>
+                <option value="published">Published (tayang)</option>
+              </select>
+            </div>
+            <div class="field" style="grid-column:1/-1;"><label for="b-isi">Isi berita</label><textarea id="b-isi" rows="4" placeholder="Tulis isi berita di sini..."></textarea></div>
+            <div class="field"><button class="btn small" id="b-add" style="width:100%;">+ Simpan Berita</button></div>
+          </div>
+          <p id="b-msg" class="form-msg" role="status" aria-live="polite"></p>
+          <div id="berita-admin-list" class="mini-list" style="margin-top:12px;"></div>
+        </div>
+
+        <!-- C: Event -->
+        <div class="card kw-panel hidden" id="kw-event">
+          <h3 style="margin-top:0;">Event &amp; Kegiatan</h3>
+          <div class="filter-grid">
+            <div class="field"><label for="e-judul">Judul event</label><input type="text" id="e-judul" placeholder="mis. Seminar Kesehatan Mental"></div>
+            <div class="field"><label for="e-mulai">Tanggal mulai</label><input type="date" id="e-mulai"></div>
+            <div class="field"><label for="e-selesai">Tanggal selesai (opsional)</label><input type="date" id="e-selesai"></div>
+            <div class="field"><label for="e-lokasi">Lokasi</label><input type="text" id="e-lokasi" placeholder="mis. Aula UTM"></div>
+            <div class="field"><label for="e-media">Gambar kegiatan</label><select id="e-media"><option value="">Tanpa gambar</option></select></div>
+            <div class="field"><label for="e-status">Status</label>
+              <select id="e-status">
+                <option value="draft">Draft (belum tayang)</option>
+                <option value="published">Published (tayang)</option>
+                <option value="arsip">Arsip</option>
+              </select>
+            </div>
+            <div class="field"><label for="e-deskripsi">Deskripsi</label><textarea id="e-deskripsi" rows="2"></textarea></div>
+            <div class="field"><button class="btn small" id="e-add" style="width:100%;">+ Tambah Event</button></div>
+          </div>
+          <p id="e-msg" class="form-msg" role="status" aria-live="polite"></p>
+          <div id="event-admin-list" class="mini-list" style="margin-top:12px;"></div>
+        </div>
+
+        <!-- F+G: Identitas & Tampilan + Publikasi -->
+        <div class="card kw-panel hidden" id="kw-tampilan">
+          <h3 style="margin-top:0;">Identitas Visual</h3>
+          <div class="filter-grid">
+            <div class="field">
+              <label>Logo UPA BK saat ini</label>
+              <img id="beranda-logo-preview" src="/static/img/logo.jpg" alt="Logo saat ini"
+                   style="height:44px;border-radius:8px;">
+            </div>
+            <div class="field">
+              <label for="beranda-upload">Unggah logo / banner / gambar pendukung</label>
+              <input type="file" id="beranda-upload" accept="image/png,image/jpeg,image/webp,image/gif">
+            </div>
+            <div class="field">
+              <label for="w-utama">Warna utama</label>
+              <input type="color" id="w-utama" value="#6B46A8">
+            </div>
+            <div class="field">
+              <label for="w-pendukung">Warna pendukung</label>
+              <input type="color" id="w-pendukung" value="#B0327E">
+            </div>
+            <div class="field">
+              <button class="btn small" id="w-save" style="width:100%;">Simpan Warna</button>
+            </div>
+            <div class="field" style="grid-column:1/-1;">
+              <label for="logo-media">Pilih gambar terunggah sebagai logo</label>
+              <select id="logo-media"><option value="">Gunakan logo bawaan</option></select>
+            </div>
+          </div>
+          <p id="media-msg" class="form-msg" role="status" aria-live="polite"></p>
+
+          <h3 style="margin-top:18px;">Urutan &amp; Tampilan Bagian Beranda</h3>
+          <div class="filter-grid">
+            <div class="field" style="grid-column:1/-1;">
+              <label for="kw-urutan">Urutan bagian (dipisah koma: tentang, layanan, berita, event)</label>
+              <input type="text" id="kw-urutan" value="tentang,layanan,berita,event">
+            </div>
+            <div class="field"><label><input type="checkbox" id="kw-tampil-tentang"> Tampilkan bagian Tentang</label></div>
+            <div class="field"><label><input type="checkbox" id="kw-tampil-layanan"> Tampilkan bagian Layanan</label></div>
+            <div class="field"><label><input type="checkbox" id="kw-tampil-berita"> Tampilkan bagian Berita</label></div>
+            <div class="field"><label><input type="checkbox" id="kw-tampil-event"> Tampilkan bagian Event</label></div>
+            <div class="field">
+              <button class="btn small" id="kw-tampil-save" style="width:100%;">Simpan Urutan &amp; Tampilan</button>
+            </div>
+          </div>
+          <p id="kw-tampil-msg" class="form-msg" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="actions-row" style="margin-top:16px;">
+          <button class="btn small" id="beranda-save-all">Simpan Semua (draft)</button>
+          <button class="btn" id="beranda-publish-all">Publikasikan Semua</button>
+          <button class="btn ghost" id="beranda-preview">👁 Pratinjau Website</button>
+        </div>
+        <p id="beranda-msg" class="form-msg" role="status" aria-live="polite"></p>
+      </section>
+
+      <!-- ===================== 9. LAPORAN & EKSPOR DATA ===================== -->
+      <section class="menu-panel hidden" id="menu-ekspor">
+        <h2 class="section">Laporan &amp; Ekspor Data</h2>
+        <p class="sub">
+          Ekspor hanya data yang sesuai filter. Setiap ekspor dicatat pada log audit.
+          Format tersedia: Excel (.xlsx) dan CSV.
+        </p>
+        <div class="card">
+          <div class="filter-grid">
+            <div class="field"><label for="x-tipe">Data yang diekspor</label>
+              <select id="x-tipe">
+                <option value="registrations">Seluruh data pengguna (hasil filter)</option>
+                <option value="konseling">Riwayat konseling</option>
+                <option value="statistik">Statistik ringkas</option>
+              </select>
+            </div>
+            <div class="field"><label for="x-from">Tanggal awal</label><input type="date" id="x-from"></div>
+            <div class="field"><label for="x-to">Tanggal akhir</label><input type="date" id="x-to"></div>
+            <div class="field"><label for="x-fakultas">Fakultas</label>
+              <select id="x-fakultas"><option value="">Seluruh fakultas</option></select></div>
+            <div class="field"><label for="x-statuspengguna">Status pengguna</label>
+              <select id="x-statuspengguna">
+                <option value="">Semua</option><option value="mahasiswa">Mahasiswa</option>
+                <option value="dosen">Dosen</option><option value="umum">Umum</option>
+              </select></div>
+            <div class="field"><label for="x-layanan">Jenis layanan</label>
+              <select id="x-layanan"><option value="">Semua layanan</option></select></div>
+            <div class="field"><label for="x-status">Status antrean</label>
+              <select id="x-status"><option value="">Semua status</option></select></div>
+            <div class="field"><label for="x-risiko">Tingkat risiko</label>
+              <select id="x-risiko">
+                <option value="">Semua</option><option value="ringan">Ringan</option>
+                <option value="sedang">Sedang</option><option value="berat">Berat</option>
+              </select></div>
+            <div class="field"><label for="x-konselor">Konselor</label>
+              <select id="x-konselor"><option value="">Semua konselor</option></select></div>
+          </div>
+          <div class="actions-row" style="margin-top:12px;">
+            <button class="btn" id="x-unduh-xlsx">Unduh Excel (.xlsx)</button>
+            <button class="btn ghost" id="x-unduh-csv">Unduh CSV</button>
+          </div>
+          <p id="x-msg" class="form-msg" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- ===================== 10. PENGATURAN SISTEM ===================== -->
+      <section class="menu-panel hidden" id="menu-sistem">
+        <h2 class="section">Pengaturan Sistem</h2>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Ganti Kata Sandi Akun Saya</h3>
+          <div class="filter-grid">
+            <div class="field"><label for="sp-lama">Kata sandi lama</label><input type="password" id="sp-lama" autocomplete="current-password"></div>
+            <div class="field"><label for="sp-baru">Kata sandi baru (min. 8)</label><input type="password" id="sp-baru" autocomplete="new-password"></div>
+            <div class="field"><button class="btn small" id="sp-save" style="width:100%;">Simpan Sandi</button></div>
+          </div>
+          <p id="sp-msg" class="form-msg" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="card" style="margin-top:16px;" id="audit-card">
+          <h3 style="margin-top:0;">Log Audit Aktivitas <span class="hint">(hanya Super Admin)</span></h3>
+          <p class="sub">Jejak aktivitas admin &amp; konselor tanpa isi data sensitif.</p>
+          <div style="overflow-x:auto;">
+            <table class="data" id="audit-table">
+              <thead><tr><th>Waktu</th><th>Aktor</th><th>Role</th><th>Aksi</th><th>Target</th><th>Detail</th></tr></thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
+          </div>
+          <p id="audit-empty" class="sub hidden">Belum ada aktivitas tercatat.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================== Modal detail kasus ===================== -->
   <div class="modal-backdrop hidden" id="detail-backdrop">
     <div class="modal" role="dialog" aria-modal="true">
       <button class="close-x" id="detail-close" aria-label="Tutup">&times;</button>
@@ -362,31 +743,93 @@
     </div>
   </div>
 
+  <!-- ===================== Modal detail laporan evaluasi (read-only) ===================== -->
+  <div class="modal-backdrop hidden" id="lapdetail-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <button class="close-x" id="lapdetail-close" aria-label="Tutup">&times;</button>
+      <h3 style="margin-top:0;">Detail Laporan Evaluasi Konseling</h3>
+      <div id="lapdetail-body"></div>
+      <div class="actions-row">
+        <button class="btn" id="lapdetail-pdf">Unduh PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Modal keputusan tindak lanjut ===================== -->
+  <div class="modal-backdrop hidden" id="tl-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <button class="close-x" id="tl-close" aria-label="Tutup">&times;</button>
+      <h3 style="margin-top:0;">Keputusan Tindak Lanjut</h3>
+      <div id="tl-body"></div>
+      <div class="field" style="margin-top:12px;">
+        <label>Keputusan admin</label>
+        <div>
+          <label><input type="radio" name="tl-keputusan" value="setujui" checked> Setujui tindak lanjut</label>
+          <label style="margin-left:16px;"><input type="radio" name="tl-keputusan" value="tolak"> Tolak tindak lanjut</label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="tl-catatan">Catatan keputusan <span class="hint">(wajib bila menolak)</span></label>
+        <textarea id="tl-catatan" rows="2" placeholder="mis. disetujui - segera jadwalkan sesi lanjutan"></textarea>
+      </div>
+      <div class="field">
+        <label for="tl-konselor">Konselor yang menangani berikutnya</label>
+        <select id="tl-konselor"></select>
+        <p class="sub" id="tl-konselor-hint" style="margin:4px 0 0;"></p>
+      </div>
+      <div class="sched-row">
+        <div class="field">
+          <label for="tl-tanggal">Jadwal tindak lanjut (WIB)</label>
+          <input type="date" id="tl-tanggal">
+        </div>
+        <div class="field">
+          <label for="tl-jam">Jam (WIB)</label>
+          <select id="tl-jam"></select>
+        </div>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="tl-buat-jadwal"> Buat langsung jadwal sesi tindak lanjut</label>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="tl-antrean"> Masukkan klien kembali ke antrean</label>
+      </div>
+      <p id="tl-msg" class="form-msg" role="status" aria-live="polite"></p>
+      <div class="actions-row">
+        <button class="btn" id="tl-save">Simpan Keputusan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Modal pratinjau konten website ===================== -->
+  <div class="modal-backdrop hidden" id="preview-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" style="max-width:760px;">
+      <button class="close-x" id="preview-close" aria-label="Tutup">&times;</button>
+      <h3 style="margin-top:0;">Pratinjau Halaman Publik <span class="hint">(termasuk konten draft)</span></h3>
+      <div id="preview-body"></div>
+    </div>
+  </div>
+
   <!-- ===================== Modal edit akun admin ===================== -->
   <div class="modal-backdrop hidden" id="admin-edit-backdrop">
     <div class="modal" role="dialog" aria-modal="true">
       <button class="close-x" id="admin-edit-close" aria-label="Tutup">&times;</button>
-      <h3 style="margin-top:0;">Edit Akun Admin</h3>
+      <h3 style="margin-top:0;">Edit Akun Staff</h3>
       <p class="sub" id="ae-username" style="margin-top:-6px;"></p>
       <div class="field">
         <label for="ae-nama">Nama lengkap</label>
         <input type="text" id="ae-nama">
       </div>
       <div class="field">
-        <label for="ae-nim">NIM</label>
-        <input type="text" id="ae-nim">
+        <label for="ae-email">Email (untuk login &amp; OTP)</label>
+        <input type="text" id="ae-email">
       </div>
       <div class="field">
-        <label for="ae-fak">Fakultas</label>
-        <input type="text" id="ae-fak">
-      </div>
-      <div class="field">
-        <label for="ae-wa">No. WhatsApp (untuk OTP reset sandi)</label>
-        <input type="text" id="ae-wa">
-      </div>
-      <div class="field">
-        <label for="ae-masa">Masa aktif s.d. (kosongkan = selamanya)</label>
-        <input type="date" id="ae-masa">
+        <label for="ae-role">Role / hak akses</label>
+        <select id="ae-role">
+          <option value="admin_layanan">Admin</option>
+          <option value="pengelola_konten">Pengelola Konten</option>
+          <option value="admin">Super Admin</option>
+        </select>
       </div>
       <p id="ae-msg" class="form-msg" aria-live="polite"></p>
       <div class="actions-row">
@@ -396,9 +839,11 @@
   </div>
 
   <footer class="site-footer">
-    <div class="inner"><div>UPA BK UTM - Dashboard Admin (prototipe pengembangan)</div></div>
+    <div class="inner"><div>UPA BK UTM - Dashboard Admin</div></div>
   </footer>
 
-  <script src="/static/js/admin.js?v=5"></script>
+  <script src="/static/js/common.js?v=1"></script>
+  <script src="/static/js/admin.js?v=7"></script>
+  <script src="/static/js/admin2.js?v=7"></script>
 </body>
 </html>

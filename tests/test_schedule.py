@@ -40,6 +40,19 @@ def past_date(days=1):
     return (wib_today() - timedelta(days=days)).isoformat()
 
 
+def due_slot():
+    """(tanggal, jam) sesi ~90 menit ke depan -> pengingat H-1 hari selalu jatuh tempo.
+
+    Keberagaman jam uji: bila memakai "besok 09:00", sesi bisa berjarak > 24 jam
+    (mis. dijalankan pukul 00.04 WIB) sehingga pengingat tidak jatuh tempo.
+    """
+    from datetime import datetime, timedelta as _td
+    from app.services.scheduling import WIB
+
+    target = datetime.now(WIB) + _td(minutes=90)
+    return target.date().isoformat(), target.strftime("%H:%M")
+
+
 def schedule_body(reg_id, petugas_id, tanggal=None, jam="09:00", durasi=60, metode="Tatap Muka"):
     return {
         "registration_id": reg_id,
@@ -258,6 +271,9 @@ def test_week_view_normalizes_to_monday_and_filters(client, db, admin_headers):
     reg = register_student(client)
     monday = monday_of(wib_today())
     rabu = monday + timedelta(days=2)
+    if rabu < wib_today():  # hari uji sudah melewati Rabu -> pakai minggu berikutnya
+        monday = monday_of(rabu + timedelta(days=7))
+        rabu = rabu + timedelta(days=7)
 
     r = client.post("/api/admin/schedule", headers=admin_headers,
                     json=schedule_body(reg["registration_id"], p1.id,
@@ -267,7 +283,7 @@ def test_week_view_normalizes_to_monday_and_filters(client, db, admin_headers):
     # start=Rabu tetap ditormalkan ke Senin
     week = client.get("/api/admin/schedule/week", headers=admin_headers,
                       params={"start": rabu.isoformat()}).json()
-    assert week["start"] == monday.isoformat()
+    assert week["start"] == monday.isoformat()  # ternormalisasi ke Senin minggu rabu
     assert len(week["days"]) == 7
     assert week["days"][0]["hari"] == "Senin"
     assert week["days"][6]["hari"] == "Minggu"
@@ -282,9 +298,9 @@ def test_week_view_normalizes_to_monday_and_filters(client, db, admin_headers):
                        params={"petugas_id": p2.id}).json()
     assert week2["total"] == 0
 
-    # filter konselor terkait -> 1 sesi
+    # filter konselor terkait -> 1 sesi (tetap pada minggu yang berisi rabu)
     week3 = client.get("/api/admin/schedule/week", headers=admin_headers,
-                       params={"petugas_id": p1.id}).json()
+                       params={"start": rabu.isoformat(), "petugas_id": p1.id}).json()
     assert week3["total"] == 1
 
 
@@ -435,17 +451,18 @@ def test_reminders_due_then_sent_via_mock_wa(client, db, admin_headers):
     from tests.conftest import register_student
 
     p = make_petugas(db, nama="Konselor WA", kontak="081234567890")
-    reg = register_student(client, kontak="081298765432")
+    reg = register_student(client, kontak="081298765432", no_whatsapp="081298765432")
+    _tg, _jm = due_slot()
     sid = client.post("/api/admin/schedule", headers=admin_headers,
                       json=schedule_body(reg["registration_id"], p.id,
-                                         tanggal=future_date(1), jam="09:00")).json()["id"]
+                                         tanggal=_tg, jam=_jm)).json()["id"]
 
     res = client.get("/api/admin/schedule/reminders", headers=admin_headers)
     assert res.status_code == 200
     data = res.json()
     assert data["total"] == 1 and data["total_due"] == 1
     item = data["items"][0]
-    assert item["hari_tag"] == "Besok"
+    assert item["hari_tag"] in ("Hari ini", "Besok")      # ~90 menit ke depan
     assert item["pengingat_due"] == ["h1_hari"]           # H-1 hari jatuh tempo, belum terkirim
     assert item["pengingat_terkirim"] == []
     assert item["nomor_wa"]["mahasiswa"] == "6281298765432"  # 08.. dinormalisasi 62..
@@ -470,13 +487,20 @@ def test_reminders_due_then_sent_via_mock_wa(client, db, admin_headers):
 
 
 def test_reminder_gagal_untuk_kontak_bukan_wa(client, db, admin_headers):
-    from tests.conftest import register_student
+    from tests.conftest import VALID_REGISTRATION
 
     p = make_petugas(db, nama="Konselor Email", kontak="konselor@kampus.ac.id")
-    reg = register_student(client)  # kontak default: email
+    # Pendaftaran LEGACY (tanpa kolom v2) dengan kontak email -> WA tidak bisa dikirim.
+    legacy = {k: v for k, v in VALID_REGISTRATION.items()
+              if k not in ("status_pengguna", "fakultas", "program_studi",
+                           "jenis_kelamin", "no_whatsapp", "no_telepon_darurat")}
+    res = client.post("/api/registrations", json=legacy)
+    assert res.status_code == 201, res.text
+    reg = res.json()
+    _tg, _jm = due_slot()
     sid = client.post("/api/admin/schedule", headers=admin_headers,
                       json=schedule_body(reg["registration_id"], p.id,
-                                         tanggal=future_date(1))).json()["id"]
+                                         tanggal=_tg, jam=_jm)).json()["id"]
 
     r = client.post(f"/api/admin/schedule/{sid}/remind", headers=admin_headers,
                     json={"target": "keduanya"})

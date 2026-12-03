@@ -34,6 +34,7 @@ from ..config import settings
 from ..database import get_db
 from ..models import (
     Conversation,
+    CounselingReport,
     Dass21Response,
     Followup,
     Message,
@@ -52,6 +53,7 @@ from ..security import (
 from ..models import Schedule
 from ..services import analysis as analysis_service
 from ..services import scheduling as sched_service
+from ..services import emailer as email_service
 from ..services import wa as wa_service
 from ..services.crisis import CRISIS_CONFIG
 from ..services.dass21_scoring import (
@@ -60,29 +62,24 @@ from ..services.dass21_scoring import (
 )
 from ..utils import iso_utc, utcnow
 from .deps import (
+    ROLES,
+    ROLES_MANAJEMEN_LAYANAN,
+    ROLE_LABELS,
     SESSION_COOKIE,
+    STATUS_ANTREAN_AKTIF,
+    STATUS_LABELS,
+    STATUS_LIST,
     account_status,
+    catat_audit,
     ensure_account_usable,
     get_current_admin,
+    lepas_referensi_user,
+    require_super_admin,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
 logger = logging.getLogger("app.admin")
 
-STATUS_LIST = [
-    "menunggu_ditinjau",
-    "sedang_diproses",
-    "dijadwalkan",
-    "selesai",
-    "perlu_ditinjau_segera",
-]
-STATUS_LABELS = {
-    "menunggu_ditinjau": "Menunggu Ditinjau",
-    "sedang_diproses": "Sedang Diproses",
-    "dijadwalkan": "Dijadwalkan",
-    "selesai": "Selesai",
-    "perlu_ditinjau_segera": "Perlu Ditinjau Segera",
-}
 # Urutan antrean prioritas: eskalasi krisis paling atas, selesai paling bawah.
 _PRIORITY_CASE = case(
     (Followup.status == "perlu_ditinjau_segera", 0),
@@ -112,7 +109,9 @@ def _record_login_failure(username: str) -> None:
 
 # ---------------------------------------------------------------- skema request
 class AdminLogin(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
+    """Login dengan username ATAU email terdaftar."""
+
+    username: str = Field(min_length=1, max_length=120)  # username atau email
     password: str = Field(min_length=1, max_length=128)
 
 
@@ -183,14 +182,16 @@ class ScheduleRemindPayload(BaseModel):
 
 
 class AdminCreate(BaseModel):
-    """Akun admin baru - profil wajib lengkap (nama, NIM, fakultas, no. WA)."""
+    """Akun staff baru (Super Admin/Admin/Pengelola Konten)."""
 
     username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.-]+$")
     password: str = Field(min_length=8, max_length=128)
+    role: str = Field(default="admin_layanan", max_length=20)
     nama_lengkap: str = Field(min_length=2, max_length=120)
-    nim: str = Field(min_length=1, max_length=30)
-    fakultas: str = Field(min_length=2, max_length=120)
-    no_whatsapp: str = Field(min_length=9, max_length=25)
+    nim: str | None = Field(default=None, max_length=30)
+    fakultas: str | None = Field(default=None, max_length=120)
+    email: str | None = Field(default=None, max_length=120)
+    no_whatsapp: str | None = Field(default=None, max_length=25)
     masa_aktif_akhir: date | None = None  # None = selamanya
 
 
@@ -198,9 +199,11 @@ class AdminUpdate(BaseModel):
     """Pembaruan sebagian; kolom yang tidak dikirim tidak diubah."""
 
     nama_lengkap: str | None = Field(default=None, min_length=2, max_length=120)
-    nim: str | None = Field(default=None, min_length=1, max_length=30)
-    fakultas: str | None = Field(default=None, min_length=2, max_length=120)
-    no_whatsapp: str | None = Field(default=None, min_length=9, max_length=25)
+    nim: str | None = Field(default=None, max_length=30)
+    fakultas: str | None = Field(default=None, max_length=120)
+    email: str | None = Field(default=None, max_length=120)
+    no_whatsapp: str | None = Field(default=None, max_length=25)
+    role: str | None = Field(default=None, max_length=20)
     is_active: bool | None = None
     masa_aktif_akhir: date | None = None  # kirim null eksplisit untuk menghapus batas
 
@@ -212,27 +215,39 @@ class AdminResetPassword(BaseModel):
 
 
 class ForgotPasswordRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
+    """Identitas akun: username ATAU email terdaftar."""
+
+    username: str = Field(min_length=1, max_length=120)
 
 
 class ResetPasswordRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
+    username: str = Field(min_length=1, max_length=120)
     kode: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]+$")
     password_baru: str = Field(min_length=8, max_length=128)
 
 
 # ---------------------------------------------------------------- auth
+def _find_account(db: Session, identifier: str) -> User | None:
+    """Cari akun staff berdasarkan username ATAU email (email tak peka huruf besar)."""
+    ident = identifier.strip()
+    q = db.query(User).filter(User.role.in_(ROLES))
+    return q.filter(
+        (User.username == ident) | (func.lower(User.email) == ident.lower())
+    ).first()
+
+
 @router.post("/login")
 def login(payload: AdminLogin, response: Response, db: Session = Depends(get_db)):
-    if _login_rate_limited(payload.username):
-        logger.info("LOGIN ditolak rate-limit (username=%s).", payload.username)
+    ident = payload.username.strip()
+    if _login_rate_limited(ident):
+        logger.info("LOGIN ditolak rate-limit (identitas=%s).", ident[:24])
         raise HTTPException(429, "Terlalu banyak percobaan. Coba lagi dalam 15 menit.")
 
-    user = db.query(User).filter(User.username == payload.username).first()
+    user = _find_account(db, ident)
     if not user or not verify_password(payload.password, user.password_hash):
-        _record_login_failure(payload.username)
-        logger.info("LOGIN gagal (username=%s).", payload.username)
-        raise HTTPException(401, "Username atau password salah.")
+        _record_login_failure(ident)
+        logger.info("LOGIN gagal (identitas=%s).", ident[:24])
+        raise HTTPException(401, "Username/email atau password salah.")
 
     # Kredensial benar, tapi akun bisa saja sudah dinonaktifkan / kedaluwarsa.
     ensure_account_usable(user)
@@ -242,12 +257,17 @@ def login(payload: AdminLogin, response: Response, db: Session = Depends(get_db)
         SESSION_COOKIE, token, httponly=True, samesite="lax",
         max_age=60 * 60 * 12, path="/",
     )
-    logger.info("LOGIN sukses (username=%s).", user.username)
+    catat_audit(db, user, "LOGIN", target=f"user:{user.id}", detail="Login berhasil")
+    db.commit()
+    logger.info("LOGIN sukses (username=%s, role=%s).", user.username, user.role)
     return {
         "access_token": token,
         "token_type": "bearer",
         "username": user.username,
         "role": user.role,
+        "role_label": ROLE_LABELS.get(user.role, user.role),
+        "nama_lengkap": user.nama_lengkap,
+        "dashboard": "/konselor.html" if user.role == "konselor" else "/admin-dashboard.html",
     }
 
 
@@ -289,29 +309,45 @@ def _hash_otp(code: str) -> str:
 
 
 _GENERIC_RESET_MSG = (
-    "Jika akun terdaftar dan aktif, kode reset telah dikirim melalui WhatsApp ke "
-    "nomor yang terdaftar pada akun tersebut."
+    "Jika akun terdaftar dan aktif, kode reset telah dikirim melalui email/WhatsApp "
+    "ke kontak yang terdaftar pada akun tersebut."
 )
+
+
+def _kirim_otp(user: User, code: str) -> bool:
+    """Kirim OTP via email (utama bila tersedia) atau WhatsApp (cadangan)."""
+    ttl = settings.OTP_TTL_MINUTES
+    if user.email:
+        subject, body = email_service.build_otp_email(code, ttl)
+        if email_service.send_email(user.email, subject, body):
+            return True
+        logger.warning("OTP email gagal untuk %s, mencoba WhatsApp.", user.username)
+    if user.no_whatsapp:
+        return wa_service.send_whatsapp(
+            user.no_whatsapp, wa_service.build_otp_message(code, ttl)
+        )
+    return False
 
 
 @router.post("/forgot-password")
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    """Minta kode OTP reset sandi (dikirim ke nomor WhatsApp terdaftar).
+    """Minta kode OTP reset sandi (dikirim ke email/WhatsApp terdaftar).
 
-    Anti-enumerasi: respons selalu generik, baik untuk username tak dikenal,
-    akun nonaktif, maupun akun tanpa nomor WhatsApp (hanya log yang berbeda).
+    Anti-enumerasi: respons selalu generik, baik untuk identitas tak dikenal,
+    akun nonaktif, maupun akun tanpa kontak (hanya log yang berbeda).
+    Rate limit OTP memakai kolom otp_sent_at (jeda antar permintaan).
     """
-    user = db.query(User).filter(User.username == payload.username.strip()).first()
+    user = _find_account(db, payload.username)
 
-    if not user or user.role != "admin":
-        logger.info("RESET diminta untuk username tak dikenal.")
+    if not user:
+        logger.info("RESET diminta untuk identitas tak dikenal.")
         return {"status": "ok", "pesan": _GENERIC_RESET_MSG}
     if account_status(user) != "aktif":
         logger.info("RESET ditolak: akun tidak aktif/kedaluwarsa (username=%s).", user.username)
         return {"status": "ok", "pesan": _GENERIC_RESET_MSG}
-    if not user.no_whatsapp:
+    if not user.email and not user.no_whatsapp:
         logger.warning(
-            "RESET gagal: akun %s belum punya nomor WhatsApp terdaftar.", user.username
+            "RESET gagal: akun %s belum punya email/no WhatsApp terdaftar.", user.username
         )
         return {"status": "ok", "pesan": _GENERIC_RESET_MSG}
     if user.otp_sent_at and (utcnow() - user.otp_sent_at).total_seconds() < settings.OTP_RESEND_SECONDS:
@@ -326,19 +362,20 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
     user.otp_attempts = 0
     user.otp_sent_at = utcnow()
 
-    if not wa_service.send_whatsapp(
-        user.no_whatsapp, wa_service.build_otp_message(code, settings.OTP_TTL_MINUTES)
-    ):
+    try:
+        ok = _kirim_otp(user, code)
+    except Exception:  # noqa: BLE001 - kegagalan gateway tidak boleh menyimpan OTP menggantung
+        ok = False
+    if not ok:
         db.rollback()  # buang OTP yang sudah tersimpan agar tidak menggantung
-        raise HTTPException(502, "Gagal mengirim kode via WhatsApp. Coba lagi nanti.")
+        raise HTTPException(502, "Gagal mengirim kode. Coba lagi nanti.")
 
     db.commit()
-    logger.info(
-        "OTP reset dikirim (username=%s, tujuan=%s****).", user.username, user.no_whatsapp[:6]
-    )
+    tujuan = (user.email or user.no_whatsapp or "?")[:6]
+    logger.info("OTP reset dikirim (username=%s, tujuan=%s****).", user.username, tujuan)
     resp: dict = {"status": "ok", "pesan": _GENERIC_RESET_MSG}
     if settings.APP_ENV != "production":
-        # Hanya lingkungan non-produksi: memudahkan demo/uji saat belum ada gateway WA.
+        # Hanya lingkungan non-produksi: memudahkan demo/uji saat belum ada SMTP/WA.
         resp["debug_code"] = code
     return resp
 
@@ -346,7 +383,7 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
 @router.post("/reset-password")
 def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
     """Verifikasi kode OTP lalu pasang kata sandi baru."""
-    user = db.query(User).filter(User.username == payload.username.strip()).first()
+    user = _find_account(db, payload.username)
     if not user or not user.otp_hash or not user.otp_expires_at:
         raise HTTPException(400, "Kode tidak valid atau sudah kedaluwarsa. Minta kode baru.")
     if utcnow() > user.otp_expires_at:
@@ -368,8 +405,9 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
     user.otp_expires_at = None
     user.otp_attempts = 0
     user.otp_sent_at = None
+    catat_audit(db, user, "RESET_SANDI", target=f"user:{user.id}", detail="Reset sandi via OTP berhasil")
     db.commit()
-    logger.info("PASSWORD direset via OTP WA (username=%s).", user.username)
+    logger.info("PASSWORD direset via OTP (username=%s).", user.username)
     return {
         "status": "ok",
         "pesan": "Kata sandi berhasil diubah. Silakan login dengan kata sandi baru.",
@@ -471,17 +509,27 @@ def list_registrations(
     rows = query.offset((page - 1) * per_page).limit(per_page).all()
     items = []
     for reg, followup, dass, petugas in rows:
+        identitas = reg.nim
+        if reg.status_pengguna == "dosen" and reg.nip:
+            identitas = reg.nip
         items.append({
             "id": reg.id,
             "nama": reg.nama,
             "nim": reg.nim,
+            "identitas": identitas,
+            "status_pengguna": reg.status_pengguna or "mahasiswa",
+            "fakultas": reg.fakultas,
+            "program_studi": reg.program_studi,
             "kontak": reg.kontak,
+            "no_whatsapp": reg.no_whatsapp or reg.kontak,
+            "no_telepon_darurat": reg.no_telepon_darurat,
+            "jenis_kelamin": reg.jenis_kelamin,
             "jenis_layanan": reg.jenis_layanan,
             "preferensi_hari": reg.preferensi_hari,
             "preferensi_waktu": reg.preferensi_waktu,
             "punya_keluhan": bool(reg.keluhan),
             "status": followup.status if followup else "menunggu_ditinjau",
-            "status_label": STATUS_LABELS.get(followup.status, followup.status) if followup else "Menunggu Ditinjau",
+            "status_label": STATUS_LABELS.get(followup.status, followup.status) if followup else "Menunggu Peninjauan",
             "petugas": (
                 {"id": petugas.id, "nama": petugas.nama, "peran": petugas.peran}
                 if petugas else None
@@ -607,6 +655,8 @@ def update_followup(
         followup.catatan_petugas = payload.catatan_petugas.strip() or None
     followup.assigned_admin_id = admin.id
     followup.updated_at = utcnow()
+    catat_audit(db, admin, "UBAH_STATUS_KASUS", target=f"registration:{registration_id}",
+                detail=f"status={payload.status}")
     db.commit()
     logger.info("FOLLOWUP diperbarui (reg=%s, status=%s, oleh=%s).", registration_id, payload.status, admin.username)
     return {
@@ -1173,9 +1223,12 @@ def _serialize_admin(u: User) -> dict:
     return {
         "id": u.id,
         "username": u.username,
+        "role": u.role,
+        "role_label": ROLE_LABELS.get(u.role, u.role),
         "nama_lengkap": u.nama_lengkap,
         "nim": u.nim,
         "fakultas": u.fakultas,
+        "email": u.email,
         "no_whatsapp": u.no_whatsapp,
         "is_active": u.is_active,
         "masa_aktif_akhir": u.masa_aktif_akhir.isoformat() if u.masa_aktif_akhir else None,
@@ -1189,8 +1242,10 @@ def _is_currently_active(u: User) -> bool:
 
 
 def _active_admin_count(db: Session, exclude_id: int | None = None) -> int:
-    """Jumlah admin yang statusnya benar-benar bisa login saat ini."""
-    rows = db.query(User).filter(User.role == "admin", User.is_active == True).all()  # noqa: E712
+    """Jumlah admin (super + layanan) yang statusnya benar-benar bisa login saat ini."""
+    rows = db.query(User).filter(
+        User.role.in_(("admin", "admin_layanan")), User.is_active == True  # noqa: E712
+    ).all()
     return sum(
         1
         for u in rows
@@ -1198,41 +1253,65 @@ def _active_admin_count(db: Session, exclude_id: int | None = None) -> int:
     )
 
 
+# Role yang boleh dibuat/diubah lewat menu Manajemen Admin (konselor punya menu sendiri).
+ROLE_ADMIN_CREATE = ("admin", "admin_layanan", "pengelola_konten")
+
+
 @router.get("/admins")
 def list_admins(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    """Daftar seluruh akun admin + status aksesnya (untuk dashboard)."""
-    rows = db.query(User).filter(User.role == "admin").order_by(User.id.asc()).all()
-    return {"items": [_serialize_admin(u) for u in rows]}
+    """Daftar seluruh akun staff non-konselor + status aksesnya (RBAC)."""
+    rows = (
+        db.query(User)
+        .filter(User.role.in_(("admin", "admin_layanan", "pengelola_konten")))
+        .order_by(User.id.asc())
+        .all()
+    )
+    return {
+        "items": [_serialize_admin(u) for u in rows],
+        "roles": [
+            {"value": r, "label": ROLE_LABELS[r]}
+            for r in ("admin", "admin_layanan", "pengelola_konten")
+        ],
+    }
 
 
 @router.post("/admins", status_code=201)
 def create_admin_account(
     payload: AdminCreate,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_super_admin),
     db: Session = Depends(get_db),
 ):
-    """Buat akun admin baru dengan profil wajib (nama, NIM, fakultas, no. WA)."""
+    """Buat akun admin/pengelola konten baru (HANYA Super Admin)."""
+    if payload.role not in ROLE_ADMIN_CREATE:
+        raise HTTPException(422, "Role harus salah satu dari: " + ", ".join(ROLE_ADMIN_CREATE) + ".")
     uname = payload.username.strip()
     if db.query(User).filter(User.username == uname).first():
         raise HTTPException(400, "Username sudah dipakai.")
-    wa = wa_service.normalize_wa(payload.no_whatsapp)
-    if not wa:
+    email = None
+    if payload.email:
+        email = payload.email.strip().lower()
+        if db.query(User).filter(User.email == email).first():
+            raise HTTPException(400, "Email sudah dipakai akun lain.")
+    wa = wa_service.normalize_wa(payload.no_whatsapp) if payload.no_whatsapp else None
+    if payload.no_whatsapp and not wa:
         raise HTTPException(422, "Nomor WhatsApp tidak valid. Contoh: 08123456789 / 628123456789.")
 
     user = User(
         username=uname,
         password_hash=hash_password(payload.password),
-        role="admin",
+        role=payload.role,
         nama_lengkap=payload.nama_lengkap.strip(),
-        nim=payload.nim.strip(),
-        fakultas=payload.fakultas.strip(),
+        nim=payload.nim.strip() if payload.nim else None,
+        fakultas=payload.fakultas.strip() if payload.fakultas else None,
+        email=email,
         no_whatsapp=wa,
         is_active=True,
         masa_aktif_akhir=payload.masa_aktif_akhir,
     )
     db.add(user)
+    catat_audit(db, admin, "BUAT_AKUN_ADMIN", target=f"user:{uname}", detail=f"role={payload.role}")
     db.commit()
-    logger.info("ADMIN dibuat (id=%s username=%s oleh=%s).", user.id, user.username, admin.username)
+    logger.info("ADMIN dibuat (id=%s username=%s role=%s oleh=%s).", user.id, user.username, payload.role, admin.username)
     return _serialize_admin(user)
 
 
@@ -1240,11 +1319,13 @@ def create_admin_account(
 def update_admin_account(
     user_id: int,
     payload: AdminUpdate,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_super_admin),
     db: Session = Depends(get_db),
 ):
-    """Perbarui profil/atur akses satu akun admin (hanya kolom yang dikirim)."""
-    user = db.query(User).filter(User.id == user_id, User.role == "admin").first()
+    """Perbarui profil/atur akses satu akun staff (HANYA Super Admin)."""
+    user = db.query(User).filter(
+        User.id == user_id, User.role.in_(("admin", "admin_layanan", "pengelola_konten"))
+    ).first()
     if not user:
         raise HTTPException(404, "Akun admin tidak ditemukan.")
 
@@ -1255,6 +1336,12 @@ def update_admin_account(
         user.nim = payload.nim.strip()
     if payload.fakultas is not None:
         user.fakultas = payload.fakultas.strip()
+    if "email" in fset and payload.email is not None:
+        email = payload.email.strip().lower()
+        bentrok = db.query(User).filter(User.email == email, User.id != user.id).first()
+        if bentrok:
+            raise HTTPException(400, "Email sudah dipakai akun lain.")
+        user.email = email
     if "no_whatsapp" in fset and payload.no_whatsapp is not None:
         wa = wa_service.normalize_wa(payload.no_whatsapp)
         if not wa:
@@ -1263,6 +1350,10 @@ def update_admin_account(
     if "masa_aktif_akhir" in fset:
         # Nilai null eksplisit berarti menghapus batas masa aktif (selamanya).
         user.masa_aktif_akhir = payload.masa_aktif_akhir
+    if payload.role is not None and payload.role in ROLE_ADMIN_CREATE:
+        if user.id == admin.id:
+            raise HTTPException(400, "Tidak bisa mengubah role akun sendiri.")
+        user.role = payload.role
     if payload.is_active is not None and payload.is_active != user.is_active:
         if payload.is_active is False:
             if user.id == admin.id:
@@ -1271,6 +1362,7 @@ def update_admin_account(
                 raise HTTPException(400, "Minimal harus ada satu admin yang aktif.")
         user.is_active = payload.is_active
 
+    catat_audit(db, admin, "UBAH_AKUN_ADMIN", target=f"user:{user.username}")
     db.commit()
     logger.info("ADMIN diperbarui (id=%s username=%s oleh=%s).", user.id, user.username, admin.username)
     return _serialize_admin(user)
@@ -1279,11 +1371,13 @@ def update_admin_account(
 @router.delete("/admins/{user_id}")
 def delete_admin_account(
     user_id: int,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_super_admin),
     db: Session = Depends(get_db),
 ):
-    """Hapus permanen satu akun admin (jejak assigned_admin_id dilepas, bukan ikut terhapus)."""
-    user = db.query(User).filter(User.id == user_id, User.role == "admin").first()
+    """Hapus permanen satu akun staff (HANYA Super Admin)."""
+    user = db.query(User).filter(
+        User.id == user_id, User.role.in_(("admin", "admin_layanan", "pengelola_konten"))
+    ).first()
     if not user:
         raise HTTPException(404, "Akun admin tidak ditemukan.")
     if user.id == admin.id:
@@ -1291,36 +1385,258 @@ def delete_admin_account(
     if _is_currently_active(user) and _active_admin_count(db, exclude_id=user.id) == 0:
         raise HTTPException(400, "Minimal harus ada satu admin yang aktif.")
 
-    db.query(Followup).filter(Followup.assigned_admin_id == user.id).update(
-        {"assigned_admin_id": None}, synchronize_session=False
-    )
+    lepas_referensi_user(db, user.id)
+    uname = user.username
+    catat_audit(db, admin, "HAPUS_AKUN_ADMIN", target=f"user:{uname}")
     db.delete(user)
     db.commit()
-    logger.info("ADMIN dihapus (id=%s username=%s oleh=%s).", user_id, user.username, admin.username)
-    return {"status": "ok", "pesan": f"Akun '{user.username}' telah dihapus."}
+    logger.info("ADMIN dihapus (id=%s username=%s oleh=%s).", user_id, uname, admin.username)
+    return {"status": "ok", "pesan": f"Akun '{uname}' telah dihapus."}
 
 
 @router.post("/admins/{user_id}/reset-password")
 def admin_reset_password(
     user_id: int,
     payload: AdminResetPassword,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(require_super_admin),
     db: Session = Depends(get_db),
 ):
-    """Reset kata sandi langsung oleh admin (mis. nomor WA target tidak tersedia)."""
-    user = db.query(User).filter(User.id == user_id, User.role == "admin").first()
+    """Reset kata sandi langsung oleh Super Admin (mis. kontak target tidak tersedia)."""
+    user = db.query(User).filter(User.id == user_id, User.role.in_(ROLES)).first()
     if not user:
-        raise HTTPException(404, "Akun admin tidak ditemukan.")
+        raise HTTPException(404, "Akun tidak ditemukan.")
     user.password_hash = hash_password(payload.password_baru)
     user.otp_hash = None
     user.otp_expires_at = None
     user.otp_attempts = 0
     user.otp_sent_at = None
+    catat_audit(db, admin, "RESET_SANDI_ADMIN", target=f"user:{user.username}")
     db.commit()
     logger.info(
         "PASSWORD direset admin (target=%s oleh=%s).", user.username, admin.username
     )
     return {"status": "ok", "pesan": f"Kata sandi untuk '{user.username}' telah direset."}
+
+
+# ------------------------------------------------------- manajemen konselor
+class KonselorCreate(BaseModel):
+    """Akun konselor baru: User(role=konselor) + Petugas terhubung."""
+
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.-]+$")
+    password: str = Field(min_length=8, max_length=128)
+    nama_lengkap: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=120)
+    telepon: str | None = Field(default=None, max_length=30)
+    unit_penugasan: str | None = Field(default=None, max_length=120)
+    peran: str = Field(default="Konselor", min_length=2, max_length=50)
+
+
+class KonselorUpdate(BaseModel):
+    nama_lengkap: str | None = Field(default=None, min_length=2, max_length=120)
+    email: str | None = Field(default=None, max_length=120)
+    telepon: str | None = Field(default=None, max_length=30)
+    unit_penugasan: str | None = Field(default=None, max_length=120)
+    peran: str | None = Field(default=None, min_length=2, max_length=50)
+    aktif: bool | None = None  # aktif/nonaktif akun + ketersediaan penugasan
+
+
+def _serialize_konselor(u: User, p: Petugas | None) -> dict:
+    return {
+        "user_id": u.id,
+        "petugas_id": p.id if p else None,
+        "username": u.username,
+        "nama_lengkap": u.nama_lengkap,
+        "email": u.email,
+        "telepon": p.telepon if p else None,
+        "unit_penugasan": p.unit_penugasan if p else None,
+        "peran": p.peran if p else "Konselor",
+        "status_akun": account_status(u),
+        "is_active": u.is_active,
+        "tersedia_penugasan": bool(p.aktif if p else False) and u.is_active,
+        "created_at": iso_utc(u.created_at),
+    }
+
+
+@router.get("/konselor")
+def list_konselor(admin=Depends(get_current_admin), db: Session = Depends(get_db)):
+    """Daftar konselor (akun login) + jumlah kasus yang ditangani."""
+    rows = (
+        db.query(User)
+        .outerjoin(Petugas, Petugas.user_id == User.id)
+        .filter(User.role == "konselor")
+        .order_by(User.id.asc())
+        .all()
+    )
+    counts = dict(
+        db.query(Followup.petugas_id, func.count(Followup.id))
+        .filter(Followup.petugas_id.isnot(None))
+        .group_by(Followup.petugas_id)
+        .all()
+    )
+    items = []
+    for u in rows:
+        p = db.query(Petugas).filter(Petugas.user_id == u.id).first()
+        d = _serialize_konselor(u, p)
+        d["jumlah_kasus"] = counts.get(p.id, 0) if p else 0
+        items.append(d)
+    return {"items": items}
+
+
+@router.post("/konselor", status_code=201)
+def buat_konselor(
+    payload: KonselorCreate,
+    admin=Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Buat akun konselor baru (User + direktori Petugas terhubung)."""
+    uname = payload.username.strip()
+    if db.query(User).filter(User.username == uname).first():
+        raise HTTPException(400, "Username sudah dipakai.")
+    email = payload.email.strip().lower()
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(400, "Email sudah dipakai akun lain.")
+
+    user = User(
+        username=uname,
+        password_hash=hash_password(payload.password),
+        role="konselor",
+        nama_lengkap=payload.nama_lengkap.strip(),
+        email=email,
+        is_active=True,
+    )
+    db.add(user)
+    db.flush()
+    petugas = Petugas(
+        nama=payload.nama_lengkap.strip(),
+        peran=payload.peran.strip(),
+        kontak=email,
+        email=email,
+        telepon=(payload.telepon or "").strip() or None,
+        unit_penugasan=(payload.unit_penugasan or "").strip() or None,
+        user_id=user.id,
+        aktif=True,
+    )
+    db.add(petugas)
+    catat_audit(db, admin, "BUAT_KONSELOR", target=f"user:{uname}")
+    db.commit()
+    return _serialize_konselor(user, petugas)
+
+
+@router.patch("/konselor/{user_id}")
+def ubah_konselor(
+    user_id: int,
+    payload: KonselorUpdate,
+    admin=Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Edit profil/aktifkan-nonaktifkan akun konselor."""
+    user = db.query(User).filter(User.id == user_id, User.role == "konselor").first()
+    if not user:
+        raise HTTPException(404, "Akun konselor tidak ditemukan.")
+    petugas = db.query(Petugas).filter(Petugas.user_id == user.id).first()
+    if payload.nama_lengkap is not None:
+        user.nama_lengkap = payload.nama_lengkap.strip()
+        if petugas:
+            petugas.nama = payload.nama_lengkap.strip()
+    if payload.email is not None:
+        email = payload.email.strip().lower()
+        bentrok = db.query(User).filter(User.email == email, User.id != user.id).first()
+        if bentrok:
+            raise HTTPException(400, "Email sudah dipakai akun lain.")
+        user.email = email
+        if petugas:
+            petugas.email = email
+    if payload.telepon is not None and petugas:
+        petugas.telepon = payload.telepon.strip() or None
+    if payload.unit_penugasan is not None and petugas:
+        petugas.unit_penugasan = payload.unit_penugasan.strip() or None
+    if payload.peran is not None and petugas:
+        petugas.peran = payload.peran.strip()
+    if payload.aktif is not None:
+        user.is_active = payload.aktif
+        if petugas:
+            petugas.aktif = payload.aktif
+    catat_audit(db, admin, "UBAH_KONSELOR", target=f"user:{user.username}")
+    db.commit()
+    return _serialize_konselor(user, petugas)
+
+
+@router.post("/konselor/{user_id}/reset-password")
+def reset_konselor_password(
+    user_id: int,
+    payload: AdminResetPassword,
+    admin=Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Atur ulang kata sandi akun konselor oleh admin."""
+    user = db.query(User).filter(User.id == user_id, User.role == "konselor").first()
+    if not user:
+        raise HTTPException(404, "Akun konselor tidak ditemukan.")
+    user.password_hash = hash_password(payload.password_baru)
+    user.otp_hash = None
+    user.otp_expires_at = None
+    user.otp_attempts = 0
+    user.otp_sent_at = None
+    catat_audit(db, admin, "RESET_SANDI_KONSELOR", target=f"user:{user.username}")
+    db.commit()
+    return {"status": "ok", "pesan": f"Kata sandi '{user.username}' telah diatur ulang."}
+
+
+@router.delete("/konselor/{user_id}")
+def hapus_konselor(
+    user_id: int,
+    admin=Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Hapus akun konselor: lepas penugasan kasus (kasus tidak ikut terhapus)."""
+    user = db.query(User).filter(User.id == user_id, User.role == "konselor").first()
+    if not user:
+        raise HTTPException(404, "Akun konselor tidak ditemukan.")
+    petugas = db.query(Petugas).filter(Petugas.user_id == user.id).first()
+    if petugas:
+        db.query(Followup).filter(Followup.petugas_id == petugas.id).update(
+            {"petugas_id": None}, synchronize_session=False
+        )
+        db.query(Schedule).filter(Schedule.petugas_id == petugas.id).update(
+            {"petugas_id": None}, synchronize_session=False
+        )
+        db.query(CounselingReport).filter(CounselingReport.petugas_id == petugas.id).update(
+            {"petugas_id": None}, synchronize_session=False
+        )
+        db.delete(petugas)
+    lepas_referensi_user(db, user.id)
+    uname = user.username
+    catat_audit(db, admin, "HAPUS_KONSELOR", target=f"user:{uname}")
+    db.delete(user)
+    db.commit()
+    return {"status": "ok", "pesan": f"Akun konselor '{uname}' dihapus; penugasan kasus dilepas."}
+
+
+# ---------------------------------------------------------------- audit log
+@router.get("/audit")
+def audit_list(
+    admin=Depends(require_super_admin),
+    db: Session = Depends(get_db),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    """Log audit aktivitas admin & konselor (HANYA Super Admin)."""
+    from ..models import AuditLog
+
+    rows = db.query(AuditLog).order_by(AuditLog.id.desc()).limit(limit).all()
+    return {
+        "items": [
+            {
+                "id": a.id,
+                "waktu": iso_utc(a.created_at),
+                "aktor": a.actor_username,
+                "role": a.actor_role,
+                "aksi": a.action,
+                "target": a.target,
+                "detail": a.detail,
+            }
+            for a in rows
+        ]
+    }
 
 
 @router.put("/registrations/{registration_id}/assign")
@@ -1349,6 +1665,8 @@ def assign_petugas(
     followup.petugas_id = payload.petugas_id
     followup.assigned_admin_id = admin.id
     followup.updated_at = utcnow()
+    catat_audit(db, admin, "PENUGASAN_KONSELOR", target=f"registration:{registration_id}",
+                detail=f"petugas_id={payload.petugas_id}")
     db.commit()
     logger.info(
         "PENUGASAN kasus reg=%s -> petugas=%s (oleh=%s).",
@@ -1409,6 +1727,7 @@ def export_registrations_csv(
     basic_header = [
         "id", "tanggal_daftar", "nama", "nim", "kontak", "jenis_layanan",
         "preferensi_hari", "preferensi_waktu", "status", "petugas_penangani", "catatan_petugas",
+        "status_pengguna", "fakultas", "program_studi", "no_whatsapp", "no_telepon_darurat",
     ]
     sensitive_header = ["keluhan", "skor_depresi", "skor_kecemasan", "skor_stres", "scoring_version"]
 
@@ -1430,6 +1749,11 @@ def export_registrations_csv(
             followup.status if followup else "",
             (petugas.nama if petugas else ""),
             (followup.catatan_petugas or "").replace("\n", " ") if followup else "",
+            reg.status_pengguna or "mahasiswa",
+            reg.fakultas or "",
+            reg.program_studi or "",
+            reg.no_whatsapp or reg.kontak,
+            reg.no_telepon_darurat or "",
         ]
         if include_sensitive:
             row += [
@@ -1441,6 +1765,9 @@ def export_registrations_csv(
             ]
         writer.writerow(row)
 
+    catat_audit(db, admin, "EKSPOR_DATA", target="registrations.csv",
+                detail=f"sensitif={include_sensitive} baris={len(rows)}")
+    db.commit()
     logger.info(
         "EKSPOR CSV oleh=%s sensitif=%s jumlah_baris=%d", admin.username, include_sensitive, len(rows)
     )

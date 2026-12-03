@@ -421,6 +421,35 @@ Gejala umum & solusi cepat:
 | OTP tidak terkirim | Gateway WhatsApp belum dikonfigurasi | Set `WA_PROVIDER=fonnte` + `WA_API_TOKEN` (mode non-produksi menampilkan `debug_code`) |
 | Tabel lama tidak punya kolom baru | Database lama dari versi sebelumnya | `python init_db.py` menjalankan migrasi ringan otomatis saat startup |
 
+
+## Revisi v2 (Pengembangan Sistem Manajemen)
+
+Aplikasi dikembangkan menjadi sistem manajemen layanan terintegrasi dengan 3 jenis akun:
+
+| Akun | Role | Akses |
+|---|---|---|
+| Super Admin | `admin` | seluruh menu + manajemen admin + audit log |
+| Admin | `admin_layanan` | antrean, pengguna, jadwal, laporan, statistik, ekspor |
+| Pengelola Konten | `pengelola_konten` | pengaturan beranda & event |
+| Konselor | `konselor` | dashboard konselor + klien yang ditugaskan |
+
+Menu admin (sidebar): Dashboard, Antrean & Penjadwalan (urgent/reguler), Data Pengguna,
+Manajemen Konselor, Manajemen Admin, Laporan Konseling, Statistik & Analisis,
+Pengaturan Beranda, Laporan & Ekspor Data (CSV/XLSX), Pengaturan Sistem (audit log).
+
+Halaman baru: `/konselor-login.html` (login konselor) dan `/konselor.html`
+(dashboard + formulir laporan konseling + alur tinjauan admin).
+
+Environment tambahan (opsional, reset sandi via email):
+`EMAIL_PROVIDER=smtp`, `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_SSL`,
+`EMAIL_SMTP_STARTTLS`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`, `EMAIL_FROM`.
+Tanpa SMTP (`EMAIL_PROVIDER=mock`) kode OTP hanya dicatat di log server (mode demo).
+
+Login memakai username ATAU email. Lupa kata sandi mengirim OTP ke email terdaftar
+(fallback WhatsApp). Registrasi mendukung status pengguna mahasiswa/dosen/umum dengan
+validasi nomor WhatsApp vs telepon darurat (wajib berbeda).
+
+
 ## Deploy ke Internet Gratis (FastAPI Cloud)
 
 Cara termudah menempelkan aplikasi ke internet tanpa kartu kredit:

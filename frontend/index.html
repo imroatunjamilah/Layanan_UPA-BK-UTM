@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>UPA BK UTM - Layanan Konseling Mahasiswa</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=2">
+  <link rel="stylesheet" href="/static/css/style.css?v=8">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
   <header class="site-header">
     <div class="inner">
       <a class="brand" href="/">
-        <img class="brand-logo" src="/static/img/logo.jpg" alt="Logo UPA BK UTM">
+        <img class="brand-logo" id="brand-logo" src="/static/img/logo.jpg" alt="Logo UPA BK UTM">
         <div>
-          <strong>UPA BK UTM</strong>
+          <strong id="brand-nama">UPA BK UTM</strong>
           <span>Unit Pelaksana Aktivitas Bimbingan Konseling</span>
         </div>
       </a>
@@ -27,9 +27,9 @@
   </header>
 
   <main>
-    <section class="hero">
-      <h1>Layanan Konseling Mahasiswa UPA BK UTM</h1>
-      <p>
+    <section class="hero" id="hero">
+      <h1 id="hero-judul">Layanan Konseling Mahasiswa UPA BK UTM</h1>
+      <p id="hero-subjudul">
         Butuh didengarkan? UPA BK menyediakan layanan konseling gratis untuk seluruh
         mahasiswa. Daftar secara mandiri, isi skrining singkat, dan mulai berobrol
         dengan asisten pendukung awal - semuanya dijaga kerahasiaannya.
@@ -40,6 +40,49 @@
       </div>
     </section>
 
+    <section id="sec-tentang" class="hidden">
+      <h2 class="section">Tentang UPA BK</h2>
+      <div class="grid-3">
+        <div class="card step-card" style="grid-column:span 3;">
+          <h3>Sejarah</h3>
+          <p id="isi-sejarah"></p>
+        </div>
+        <div class="card step-card">
+          <h3>Profil</h3>
+          <p id="isi-profil"></p>
+        </div>
+        <div class="card step-card">
+          <h3>Visi</h3>
+          <p id="isi-visi"></p>
+        </div>
+        <div class="card step-card">
+          <h3>Misi</h3>
+          <ol id="isi-misi" style="margin:0;padding-left:20px;"></ol>
+        </div>
+        <div class="card step-card" style="grid-column:span 3;">
+          <h3>Tujuan</h3>
+          <p id="isi-tujuan"></p>
+        </div>
+        <div class="card step-card" style="grid-column:span 3;">
+          <h3>Layanan</h3>
+          <p id="isi-layanan"></p>
+          <p class="sub" id="isi-persyaratan"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="sec-berita" class="hidden">
+      <h2 class="section">Berita &amp; Artikel</h2>
+      <p class="sub">Informasi dan kabar terbaru dari UPA BK.</p>
+      <div class="grid-3" id="berita-grid"></div>
+    </section>
+
+    <section id="sec-event" class="hidden">
+      <h2 class="section">Event &amp; Kegiatan</h2>
+      <p class="sub">Kegiatan mendatang dan yang sudah berlangsung.</p>
+      <div class="grid-3" id="event-grid"></div>
+    </section>
+
     <section>
       <h2 class="section">Bagaimana alur layanannya?</h2>
       <p class="sub">Tiga langkah sederhana. Preferensi jadwal Anda akan dikonfirmasi terpisah oleh petugas UPA BK.</p>
@@ -47,19 +90,19 @@
         <div class="card step-card">
           <div class="step-num">1</div>
           <h3>Daftar Layanan</h3>
-          <p>Isi data diri, jenis layanan yang dibutuhkan, dan preferensi hari/waktu. Anda juga bisa menuliskan keluhan yang sedang dialami (opsional).</p>
+          <p>Isi data diri (mahasiswa/dosen/umum), jenis layanan yang dibutuhkan, dan preferensi hari/waktu.</p>
           <a href="/registrasi.html">Mulai pendaftaran</a>
         </div>
         <div class="card step-card">
           <div class="step-num">2</div>
           <h3>Skrining DASS-21</h3>
-          <p>Jawab 21 pernyataan singkat tentang kondisi Anda 7 hari terakhir. Jawaban Anda bersifat rahasia dan hanya ditinjau oleh petugas berwenang.</p>
+          <p>Jawab 21 pernyataan singkat tentang kondisi Anda 7 hari terakhir. Hasilnya rahasia dan hanya ditinjau petugas berwenang.</p>
           <a href="/dass21.html">Isi skrining</a>
         </div>
         <div class="card step-card">
           <div class="step-num">3</div>
           <h3>Ruang Obrolan</h3>
-          <p>Ceritakan apa yang Anda rasakan pada asisten pendukung awal. Jika membutuhkan, Anda bisa meminta pendampingan konselor/petugas.</p>
+          <p>Ceritakan apa yang Anda rasakan pada asisten pendukung awal berbasis LLM. Anda bisa meminta pendampingan konselor.</p>
           <a href="/chatbot.html">Buka obrolan</a>
         </div>
       </div>
@@ -79,13 +122,22 @@
         datang langsung ke UPA BK UTM.
       </p>
     </section>
+
+    <section class="card" style="margin-top:24px;" id="sec-kontak">
+      <h2 class="section">Kontak &amp; Jam Layanan</h2>
+      <p id="isi-kontak">Email: upabk@trunojoyo.ac.id | Loket UPA BK, Kampus UTM, Bangkalan</p>
+      <p class="sub" id="isi-jam"></p>
+    </section>
   </main>
 
   <footer class="site-footer">
     <div class="inner">
-      <div>UPA BK UTM - Layanan Konseling Mahasiswa (prototipe pengembangan)</div>
+      <div id="footer-nama">UPA BK UTM - Layanan Konseling Mahasiswa</div>
       <div><a href="/admin-login.html">Masuk Petugas/Admin</a></div>
     </div>
   </footer>
+
+  <script src="/static/js/common.js?v=1"></script>
+  <script src="/static/js/beranda.js?v=2"></script>
 </body>
 </html>
