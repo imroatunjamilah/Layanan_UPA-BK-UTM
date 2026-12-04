@@ -664,6 +664,30 @@
           <p id="sp-msg" class="form-msg" role="status" aria-live="polite"></p>
         </div>
 
+        <div class="card" style="margin-top:16px;" id="demo-card">
+          <h3 style="margin-top:0;">Data Demo <span class="hint">(untuk uji tampilan &amp; pelatihan)</span></h3>
+          <p class="sub">
+            Mengisi <strong>5 akun admin</strong>, <strong>10 konselor</strong>, dan
+            <strong>20 data konseling</strong> fiktif lengkap (skrining DASS-21, jadwal,
+            laporan pelaksanaan, rekomendasi tindak lanjut, contoh obrolan). Semua nama
+            fiktif ditandai <code>DEMO-</code> dan bisa dihapus utuh kapan saja.
+          </p>
+          <div class="actions-row">
+            <button class="btn small" id="demo-isi">Isi Data Demo</button>
+            <button class="btn ghost small" id="demo-hapus">Hapus Data Demo</button>
+          </div>
+          <p id="demo-msg" class="form-msg" role="status" aria-live="polite"></p>
+          <div id="demo-akun-box" class="hidden" style="margin-top:8px;">
+            <p class="sub" style="margin:0 0 6px;">Akun demo yang dibuat (sandi demo - jangan dipakai produksi):</p>
+            <div style="overflow-x:auto;">
+              <table class="data" id="demo-akun-table">
+                <thead><tr><th>Username</th><th>Nama</th><th>Role</th><th>Sandi demo</th></tr></thead>
+                <tbody id="demo-akun-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <div class="card" style="margin-top:16px;" id="audit-card">
           <h3 style="margin-top:0;">Log Audit Aktivitas <span class="hint">(hanya Super Admin)</span></h3>
           <p class="sub">Jejak aktivitas admin &amp; konselor tanpa isi data sensitif.</p>
@@ -843,7 +867,7 @@
   </footer>
 
   <script src="/static/js/common.js?v=1"></script>
-  <script src="/static/js/admin.js?v=7"></script>
-  <script src="/static/js/admin2.js?v=7"></script>
+  <script src="/static/js/admin.js?v=9"></script>
+  <script src="/static/js/admin2.js?v=4"></script>
 </body>
 </html>

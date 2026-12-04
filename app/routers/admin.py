@@ -55,6 +55,7 @@ from ..services import analysis as analysis_service
 from ..services import scheduling as sched_service
 from ..services import emailer as email_service
 from ..services import wa as wa_service
+from ..services import demo_data as demo_service
 from ..services.crisis import CRISIS_CONFIG
 from ..services.dass21_scoring import (
     SEVERITY_DISCLAIMER,
@@ -74,6 +75,7 @@ from .deps import (
     ensure_account_usable,
     get_current_admin,
     lepas_referensi_user,
+    require_roles,
     require_super_admin,
 )
 
@@ -1777,3 +1779,69 @@ def export_registrations_csv(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ---------------------------------------------------------------- data demo
+# Untuk keperluan demo/pelatihan: mengisi data fiktif yang ditandai jelas
+# (registrasi "DEMO-*", akun "*@demo.upabk.id") dan dapat dihapus utuh lagi.
+# Semua skor DASS-21 dihitung dengan modul scoring produksi yang sama.
+
+@router.get("/demo-data/status")
+def status_data_demo(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Cek apakah data demo sedang ada di database."""
+    jumlah_reg = db.query(Registration).filter(
+        Registration.nim.like("DEMO-%")
+    ).count()
+    jumlah_akun = db.query(User).filter(
+        User.email.like("%@demo.upabk.id")
+    ).count()
+    return {"aktif": jumlah_reg > 0 or jumlah_akun > 0,
+            "registrations_demo": jumlah_reg, "akun_demo": jumlah_akun}
+
+
+@router.post("/demo-data")
+def isi_demo_data(
+    admin: User = Depends(require_roles(ROLES_MANAJEMEN_LAYANAN)),
+    db: Session = Depends(get_db),
+):
+    """Isi data demo: 5 admin, 10 konselor, 20 konseling (deterministik)."""
+    hasil = demo_service.isi_data_demo(db)
+    if hasil.get("sudah_ada"):
+        raise HTTPException(
+            409,
+            "Data demo sudah ada di database. Hapus dulu (Hapus Data Demo) "
+            "bila ingin mengisi ulang dari awal.",
+        )
+    ringkas = hasil["ringkasan"]
+    catat_audit(
+        db, admin, "ISI_DATA_DEMO", target="demo-data",
+        detail=(f"admin={ringkas['admin']} konselor={ringkas['konselor']} "
+                f"konseling={ringkas['registrations']}"),
+    )
+    db.commit()
+    logger.info(
+        "DATA DEMO diisi oleh=%s (admin=%d konselor=%d konseling=%d)",
+        admin.username, ringkas["admin"], ringkas["konselor"], ringkas["registrations"],
+    )
+    return hasil
+
+
+@router.delete("/demo-data")
+def hapus_demo_data(
+    admin: User = Depends(require_roles(ROLES_MANAJEMEN_LAYANAN)),
+    db: Session = Depends(get_db),
+):
+    """Hapus seluruh data demo (registrasi, akun, petugas yang ditandai demo)."""
+    hasil = demo_service.hapus_data_demo(db)
+    ringkas = hasil["ringkasan"]
+    catat_audit(
+        db, admin, "HAPUS_DATA_DEMO", target="demo-data",
+        detail=(f"konseling={ringkas['registrations_dihapus']} "
+                f"akun={ringkas['akun_dihapus']}"),
+    )
+    db.commit()
+    logger.info("DATA DEMO dihapus oleh=%s (%s)", admin.username, ringkas)
+    return hasil

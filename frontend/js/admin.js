@@ -95,12 +95,16 @@
           if (a) a.classList.add("hidden");
         });
       document.getElementById("audit-card").classList.add("hidden");
+      const dc = document.getElementById("demo-card");
+      if (dc) dc.classList.add("hidden");
     }
     if (state.role === "admin_layanan") {
       // boleh semua kecuali manajemen admin; audit log khusus super admin
       const a = document.querySelector('.sidebar a[data-menu="admin"]');
       if (a) a.classList.add("hidden");
       document.getElementById("audit-card").classList.add("hidden");
+      const dc2 = document.getElementById("demo-card");
+      if (dc2) dc2.classList.add("hidden");
     }
   }
 

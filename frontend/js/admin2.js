@@ -1035,6 +1035,65 @@
   A.registerLoader("sistem", loadAudit);
   A.refreshers.push(loadAudit);
 
+  // ---------- data demo (menu Pengaturan Sistem) ----------
+  function renderAkunDemo(items) {
+    const box = document.getElementById("demo-akun-box");
+    const tbody = document.getElementById("demo-akun-tbody");
+    if (!box || !tbody) return;
+    tbody.innerHTML = items.map((a) => `
+      <tr>
+        <td>${esc(a.username)}</td>
+        <td>${esc(a.nama)}</td>
+        <td>${esc(a.role)}</td>
+        <td>${esc(a.password)}</td>
+      </tr>`).join("");
+    box.classList.toggle("hidden", !items.length);
+  }
+
+  async function muatStatusDemo() {
+    if (state.role !== "admin" && state.role !== "admin_layanan") return;
+    try {
+      const st = await upa.api("/api/admin/demo-data/status");
+      const msg = document.getElementById("demo-msg");
+      if (st.aktif && msg && !msg.textContent) {
+        setMsg(msg,
+          `Data demo sedang aktif: ${st.registrations_demo} konseling & ${st.akun_demo} akun demo di database.`,
+          "info");
+      }
+    } catch (e) { /* abaikan */ }
+  }
+  A.refreshers.push(muatStatusDemo);
+
+  document.getElementById("demo-isi").addEventListener("click", async () => {
+    const msg = document.getElementById("demo-msg");
+    if (!confirm("Isi data demo (5 admin, 10 konselor, 20 konseling fiktif)? Semua data fiktif ditandai DEMO- dan dapat dihapus utuh kapan saja.")) return;
+    setMsg(msg, "Mengisi data demo...", "info");
+    try {
+      const data = await upa.api("/api/admin/demo-data", { method: "POST" });
+      const r = data.ringkasan;
+      setMsg(msg,
+        `Data demo berhasil dibuat: ${r.admin} admin, ${r.konselor} konselor, ${r.registrations} konseling (${r.dass21} skrining, ${r.jadwal} jadwal, ${r.laporan} laporan, ${r.rekomendasi_tindak_lanjut} rekomendasi tindak lanjut).`,
+        "ok");
+      renderAkunDemo(data.akun || []);
+      A.refreshAll();
+    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
+  });
+
+  document.getElementById("demo-hapus").addEventListener("click", async () => {
+    const msg = document.getElementById("demo-msg");
+    if (!confirm("Hapus seluruh data demo (konseling DEMO-*, akun *@demo.upabk.id)? Data asli tidak tersentuh.")) return;
+    setMsg(msg, "Menghapus data demo...", "info");
+    try {
+      const data = await upa.api("/api/admin/demo-data", { method: "DELETE" });
+      const r = data.ringkasan;
+      setMsg(msg,
+        `Data demo dihapus: ${r.registrations_dihapus} konseling, ${r.akun_dihapus} akun, ${r.petugas_dihapus} profil konselor.`,
+        "ok");
+      renderAkunDemo([]);
+      A.refreshAll();
+    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
+  });
+
   // ---------- mulai router setelah semua loader terdaftar ----------
   A.startRouter();
 })();
