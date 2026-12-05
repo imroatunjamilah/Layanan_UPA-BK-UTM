@@ -33,9 +33,11 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import get_db
 from ..models import (
+    BeritaItem,
     Conversation,
     CounselingReport,
     Dass21Response,
+    EventItem,
     Followup,
     Message,
     Petugas,
@@ -1798,8 +1800,11 @@ def status_data_demo(
     jumlah_akun = db.query(User).filter(
         User.email.like("%@demo.upabk.id")
     ).count()
-    return {"aktif": jumlah_reg > 0 or jumlah_akun > 0,
-            "registrations_demo": jumlah_reg, "akun_demo": jumlah_akun}
+    jumlah_berita = db.query(BeritaItem).filter(BeritaItem.is_demo.is_(True)).count()
+    jumlah_event = db.query(EventItem).filter(EventItem.is_demo.is_(True)).count()
+    return {"aktif": jumlah_reg > 0 or jumlah_akun > 0 or jumlah_berita > 0 or jumlah_event > 0,
+            "registrations_demo": jumlah_reg, "akun_demo": jumlah_akun,
+            "berita_demo": jumlah_berita, "event_demo": jumlah_event}
 
 
 @router.post("/demo-data")
@@ -1807,7 +1812,7 @@ def isi_demo_data(
     admin: User = Depends(require_roles(ROLES_MANAJEMEN_LAYANAN)),
     db: Session = Depends(get_db),
 ):
-    """Isi data demo: 5 admin, 10 konselor, 20 konseling (deterministik)."""
+    """Isi data demo: 5 admin, 10 konselor, 20 konseling, 6 berita, 5 event (deterministik)."""
     hasil = demo_service.isi_data_demo(db)
     if hasil.get("sudah_ada"):
         raise HTTPException(
@@ -1819,7 +1824,8 @@ def isi_demo_data(
     catat_audit(
         db, admin, "ISI_DATA_DEMO", target="demo-data",
         detail=(f"admin={ringkas['admin']} konselor={ringkas['konselor']} "
-                f"konseling={ringkas['registrations']}"),
+                f"konseling={ringkas['registrations']} berita={ringkas['berita']} "
+                f"event={ringkas['event']}"),
     )
     db.commit()
     logger.info(

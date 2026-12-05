@@ -79,6 +79,34 @@
         <line x1="${labelW - 10}" y1="${H - 30}" x2="${W - 10}" y2="${H - 30}" stroke="#E9E2F3" stroke-width="2"/>${bars}${vals}${labels}</svg>`;
     },
 
+    // Chart garis sederhana (tanpa dependensi) - cocok untuk seri per tahun.
+    lineChart(series, opts = {}) {
+      if (!series.length) return '<p class="sub">Belum ada data untuk ditampilkan.</p>';
+      const warna = opts.warna || "#6B46A8";
+      const max = Math.max(1, ...series.map((x) => x.jumlah));
+      const n = series.length;
+      const W = Math.max(320, n * 70 + 40), H = 240;
+      const padL = 40, padB = 34, padT = 18;
+      const bh = H - padB - padT;
+      const stepX = n > 1 ? (W - padL - 20) / (n - 1) : 0;
+      const pts = series.map((x, i) => {
+        const px = n > 1 ? padL + i * stepX : padL + (W - padL - 20) / 2;
+        const py = padT + bh - (x.jumlah / max) * bh;
+        return { x: px, y: py, ...x };
+      });
+      const garis = pts.map((p, i) =>
+        i ? `<line x1="${pts[i - 1].x}" y1="${pts[i - 1].y}" x2="${p.x}" y2="${p.y}" stroke="${warna}" stroke-width="2.5"></line>` : "").join("");
+      const titik = pts.map((p) =>
+        `<circle cx="${p.x}" cy="${p.y}" r="5" fill="${warna}"></circle>` +
+        `<text x="${p.x}" y="${p.y - 10}" text-anchor="middle" font-size="11" font-weight="bold" fill="#2B2340">${p.jumlah}</text>`).join("");
+      const labels = pts.map((p) =>
+        `<text x="${p.x}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#77708A">${upa.escapeHtml(String(p.label).slice(0, 12))}</text>`).join("");
+      return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik garis" style="width:100%;height:auto;max-height:280px;">
+        <line x1="${padL - 6}" y1="${H - padB}" x2="${W - 10}" y2="${H - padB}" stroke="#E9E2F3" stroke-width="2"/>
+        <line x1="${padL - 6}" y1="${padT}" x2="${padL - 6}" y2="${H - padB}" stroke="#E9E2F3" stroke-width="2"/>
+        ${garis}${titik}${labels}</svg>`;
+    },
+
     pieChart(series, opts = {}) {
       const total = series.reduce((a, b) => a + b.jumlah, 0);
       if (!total) return '<p class="sub">Belum ada data untuk ditampilkan.</p>';

@@ -4,7 +4,8 @@ Tabel:
   users, petugas, registrations, dass21_responses, conversations, messages,
   followups, schedules, schedule_reminders,
   counseling_reports, counseling_report_revisions, followup_recommendations,
-  site_settings, events, berita, audit_logs, media_assets
+  site_settings, events, berita, audit_logs, media_assets,
+  struktur_organisasi, grafik_data
 
 Kolom waktu disimpan sebagai UTC naive; serialisasi API menambahkan penanda 'Z'
 (lihat app.utils.iso_utc) sehingga klien bisa menampilkannya di zona waktu lokal
@@ -503,6 +504,50 @@ class SiteSetting(Base):
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
 
+class StrukturOrganisasi(Base):
+    """Anggota struktur kepengurusan UPA BK yang tampil di beranda.
+
+    Dikelola dari dashboard admin (Konten Website -> Kepengurusan):
+    - urutan menentukan tata letak (urutan kartu) di halaman publik;
+    - aktif=False menyembunyikan anggota tanpa menghapus data;
+    - foto opsional mengacu MediaAsset (byte gambar di database).
+    """
+
+    __tablename__ = "struktur_organisasi"
+
+    id = Column(Integer, primary_key=True)
+    nama = Column(String(120), nullable=False)
+    jabatan = Column(String(120), nullable=False)
+    unit = Column(String(120), nullable=True)  # bidang/unit (opsional)
+    foto_media_id = Column(Integer, ForeignKey("media_assets.id"), nullable=True)
+    urutan = Column(Integer, nullable=False, default=0, index=True)
+    aktif = Column(Boolean, nullable=False, default=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+    foto = relationship("MediaAsset")
+
+
+class GrafikData(Base):
+    """Titik data grafik statistik layanan yang tampil di beranda.
+
+    Contoh: label "2025" nilai 120. Baris baru yang ditambahkan admin
+    otomatis ikut tampil pada grafik (urutan bisa diatur manual).
+    """
+
+    __tablename__ = "grafik_data"
+
+    id = Column(Integer, primary_key=True)
+    label = Column(String(60), nullable=False)  # mis. "2025"
+    nilai = Column(Integer, nullable=False, default=0)
+    keterangan = Column(String(200), nullable=True)
+    urutan = Column(Integer, nullable=False, default=0, index=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
 class EventItem(Base):
     """Event/kegiatan UPA BK yang tampil di beranda (draft -> published -> arsip)."""
 
@@ -515,6 +560,7 @@ class EventItem(Base):
     tanggal_selesai = Column(Date, nullable=True)  # NULL = kegiatan satu hari
     lokasi = Column(String(160), nullable=True)
     media_id = Column(Integer, ForeignKey("media_assets.id"), nullable=True)  # gambar kegiatan
+    is_demo = Column(Boolean, nullable=False, default=False, index=True)  # penanda data demo
     # draft | published | arsip
     status = Column(String(20), nullable=False, default="draft", index=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
@@ -538,6 +584,7 @@ class BeritaItem(Base):
     isi = Column(Text, nullable=False)
     media_id = Column(Integer, ForeignKey("media_assets.id"), nullable=True)
     tanggal_publikasi = Column(Date, nullable=True, index=True)  # tampil di kartu berita
+    is_demo = Column(Boolean, nullable=False, default=False, index=True)  # penanda data demo
     # draft | published | arsip
     status = Column(String(20), nullable=False, default="draft", index=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)

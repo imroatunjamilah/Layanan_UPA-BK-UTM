@@ -83,46 +83,109 @@
     el.className = "form-msg show " + (type === "err" ? "error" : type || "info");
   }
 
-  // ---------- RBAC tampilan menu ----------
+  // ---------- RBAC tampilan menu (hub 8 tombol) ----------
   function applyRoleMenus() {
-    document.querySelectorAll(".sidebar a[data-role]").forEach((a) => {
-      if (a.dataset.role !== state.role) a.classList.add("hidden");
+    const sembunyikanHub = (keys) => keys.forEach((k) => {
+      const b = document.querySelector(`.hub-card[data-hub="${k}"]`);
+      if (b) b.classList.add("hidden");
     });
+    const sembunyikanKartu = (id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("hidden");
+    };
     if (state.role === "pengelola_konten") {
-      ["dashboard", "antrean", "pengguna", "konselor", "laporan", "tindaklanjut", "statistik", "ekspor"]
-        .forEach((m) => {
-          const a = document.querySelector(`.sidebar a[data-menu="${m}"]`);
-          if (a) a.classList.add("hidden");
-        });
-      document.getElementById("audit-card").classList.add("hidden");
-      const dc = document.getElementById("demo-card");
-      if (dc) dc.classList.add("hidden");
+      sembunyikanHub(["dashboard", "antrean", "pengguna", "laporan", "tindaklanjut", "statistik"]);
+      sembunyikanKartu("audit-card");
+      sembunyikanKartu("demo-card");
     }
     if (state.role === "admin_layanan") {
-      // boleh semua kecuali manajemen admin; audit log khusus super admin
-      const a = document.querySelector('.sidebar a[data-menu="admin"]');
-      if (a) a.classList.add("hidden");
-      document.getElementById("audit-card").classList.add("hidden");
-      const dc2 = document.getElementById("demo-card");
-      if (dc2) dc2.classList.add("hidden");
+      // boleh semua kecuali manajemen admin; audit log & demo khusus super admin
+      const tab = document.querySelector('#tabs-pengguna [data-gtab="admin"]');
+      if (tab) tab.classList.add("hidden");
+      sembunyikanKartu("audit-card");
+      sembunyikanKartu("demo-card");
+    }
+    // Elemen generik berpenanda data-role hanya untuk role tertentu
+    document.querySelectorAll("[data-role]").forEach((el) => {
+      if (el.dataset.role !== state.role) el.classList.add("hidden");
+    });
+    if (document.getElementById("hub-salam")) {
+      document.getElementById("hub-salam").textContent =
+        `Selamat datang${state.nama ? ", " + state.nama : ""}. Pilih pengaturan yang ingin dibuka.`;
     }
   }
 
-  // ---------- router hash ----------
-  function router() {
-    let hash = (location.hash || "#dashboard").slice(1);
-    const link = document.querySelector(`.sidebar a[data-menu="${hash}"]`);
-    if (!link || link.classList.contains("hidden")) hash = state.role === "pengelola_konten" ? "beranda" : "dashboard";
+  // ---------- router hash (hub + grup menu) ----------
+  const GROUPS = {
+    dashboard: ["dashboard"],
+    antrean: ["antrean"],
+    pengguna: ["pengguna", "konselor", "admin"],
+    laporan: ["laporan"],
+    tindaklanjut: ["tindaklanjut"],
+    statistik: ["statistik", "ekspor"],
+    beranda: ["beranda"],
+    sistem: ["sistem"],
+  };
+  const MENU_GROUP = {
+    dashboard: "dashboard", antrean: "antrean",
+    pengguna: "pengguna", konselor: "pengguna", admin: "pengguna",
+    laporan: "laporan", tindaklanjut: "tindaklanjut",
+    statistik: "statistik", ekspor: "statistik",
+    beranda: "beranda", sistem: "sistem",
+  };
+  const TERLARANG_PENGELOLA = new Set(["dashboard", "antrean", "pengguna", "konselor", "admin", "laporan", "tindaklanjut", "statistik", "ekspor"]);
+
+  function menuAwal() {
+    return state.role === "pengelola_konten" ? "beranda" : "hub";
+  }
+
+  function openMenu(menu) {
+    const hub = document.getElementById("menu-hub");
+    const backBar = document.getElementById("back-bar");
     document.querySelectorAll(".menu-panel").forEach((p) => p.classList.add("hidden"));
-    const panel = document.getElementById("menu-" + hash);
-    if (panel) panel.classList.remove("hidden");
-    document.querySelectorAll(".sidebar a.side-link").forEach((a) => {
-      a.classList.toggle("active", a.dataset.menu === hash);
-    });
-    const loader = state.loaders[hash];
+    document.querySelectorAll(".group-tabs").forEach((t) => t.classList.add("hidden"));
+    const grup = MENU_GROUP[menu];
+    if (grup) {
+      hub.classList.add("hidden");
+      if (backBar) backBar.classList.remove("hidden");
+      const tabsEl = document.getElementById("tabs-" + grup);
+      if (tabsEl && GROUPS[grup].length > 1) tabsEl.classList.remove("hidden");
+      document.querySelectorAll(`#tabs-${grup} [data-gtab]`).forEach((b) =>
+        b.classList.toggle("active", b.dataset.gtab === menu));
+      const panel = document.getElementById("menu-" + menu);
+      if (panel) panel.classList.remove("hidden");
+    } else {
+      hub.classList.remove("hidden");
+      if (backBar) backBar.classList.add("hidden");
+    }
+    const loader = state.loaders[menu];
     if (loader) loader();
   }
+
+  function router() {
+    let hash = (location.hash || "#" + menuAwal()).slice(1);
+    if (hash === "hub" || !MENU_GROUP[hash]) hash = menuAwal();
+    if (state.role === "pengelola_konten" && TERLARANG_PENGELOLA.has(hash)) hash = "beranda";
+    if (state.role === "admin_layanan" && hash === "admin") hash = "pengguna";
+    openMenu(hash);
+  }
   window.addEventListener("hashchange", router);
+
+  function kembaliKeHub() {
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    openMenu("hub");
+  }
+  window.UPA_A.kembaliKeHub = kembaliKeHub;
+
+  // ---------- penghubangan tombol navigasi (hub, tab grup, kembali) ----------
+  document.querySelectorAll(".hub-card[data-hub]").forEach((b) => {
+    b.addEventListener("click", () => { location.hash = "#" + b.dataset.hub; });
+  });
+  document.querySelectorAll(".group-tabs [data-gtab]").forEach((b) => {
+    b.addEventListener("click", () => { location.hash = "#" + b.dataset.gtab; });
+  });
+  const btnKembali = document.getElementById("btn-kembali");
+  if (btnKembali) btnKembali.addEventListener("click", kembaliKeHub);
 
   // ---------- sesi & header ----------
   async function boot() {
@@ -131,9 +194,11 @@
       document.getElementById("admin-name").textContent =
         (me.nama_lengkap || me.username) + " - " + (me.role_label || me.role);
       state.role = me.role;
+      state.nama = me.nama_lengkap || me.username;
       localStorage.setItem("upa_admin_role", me.role);
     } catch (e) { return; }
     applyRoleMenus();
+    router();
     document.getElementById("logout-btn").addEventListener("click", async () => {
       try { await fetch("/api/admin/logout", { method: "POST" }); } catch (e) { /* abaikan */ }
       localStorage.removeItem("upa_admin_token");
@@ -171,10 +236,6 @@
         + `<div class="stat-card" style="grid-column:1/-1;">
              <div class="lbl">Tingkat risiko: Ringan <strong>${risiko.ringan}</strong> - Sedang <strong>${risiko.sedang}</strong> - Berat <strong>${risiko.berat}</strong> - Belum skrining <strong>${risiko.belum_skrining}</strong></div>
            </div>`;
-
-      const seri = Object.entries(d.grafik_per_fakultas).map(([label, jumlah]) => ({ label, jumlah }));
-      document.getElementById("dash-grafik").innerHTML =
-        seri.length ? upa.barChart(seri.slice(0, 8)) : '<p class="sub">Belum ada data pengguna.</p>';
 
       document.getElementById("dash-jadwal").innerHTML = d.jadwal_terdekat.length
         ? d.jadwal_terdekat.map((j) => `<div class="mini-item">

@@ -1,10 +1,13 @@
 """Manajemen Konten Website (CMS): profil, visi-misi, layanan, berita,
-event, identitas visual, media, dan pengaturan publikasi.
+event, struktur kepengurusan, grafik statistik, identitas visual, media,
+dan pengaturan publikasi.
 
 - Publik : GET /api/beranda (hanya konten published), GET /api/berita,
            GET /api/events, GET /api/media/{id} (byte gambar dari database).
 - Admin  : PUT /api/admin/beranda (per kunci + status draft/published),
            CRUD /api/admin/berita, CRUD /api/admin/events, upload /api/admin/media,
+           CRUD /api/admin/struktur (kepengurusan + tata letak),
+           CRUD /api/admin/grafik (data grafik beranda),
            GET /api/admin/beranda/pratinjau (lihat konten termasuk draft).
   RBAC: role 'admin' dan 'pengelola_konten'.
 
@@ -14,13 +17,20 @@ status per kunci. Pratinjau tersedia sebelum konten diterbitkan.
 """
 import logging
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import BeritaItem, EventItem, MediaAsset, SiteSetting
+from ..models import (
+    BeritaItem,
+    EventItem,
+    GrafikData,
+    MediaAsset,
+    SiteSetting,
+    StrukturOrganisasi,
+)
 from ..utils import iso_utc, utcnow
 from .deps import ROLES_KONTEN, catat_audit, require_roles
 
@@ -79,12 +89,26 @@ DEFAULT_BERANDA: dict[str, str] = {
     "jam_operasional": "Senin-Jumat, 08.00-15.00 WIB",
     # ---- Urutan & tampilan bagian beranda ----
     # Urutan bagian pada halaman publik (dipisah koma).
-    "urutan_bagian": "tentang,layanan,berita,event",
+    "urutan_bagian": "tentang,layanan,struktur,grafik,berita,event",
     # Aktif/nonaktif bagian ("1" tampil, "0" sembunyi).
     "tampil_tentang": "1",
     "tampil_layanan": "1",
     "tampil_berita": "1",
     "tampil_event": "1",
+    # ---- Struktur kepengurusan ----
+    "tampil_struktur": "1",
+    "judul_struktur": "Struktur Kepengurusan",
+    "deskripsi_struktur": (
+        "Susunan kepengurusan Unit Pelaksana Aktivitas Bimbingan Konseling "
+        "Universitas Trunojoyo Madura."
+    ),
+    # ---- Grafik statistik beranda ----
+    "tampil_grafik": "1",
+    "judul_grafik": "Statistik Layanan",
+    "deskripsi_grafik": (
+        "Data layanan per tahun. Angka diperbarui langsung oleh petugas UPA BK."
+    ),
+    "grafik_jenis": "bar",  # bar | garis
 }
 
 # Kunci teks yang dipakai publik (kunci komentar "# ..." hanya penanda kelompok).
@@ -141,6 +165,17 @@ def beranda_publik(db: Session = Depends(get_db)):
         .limit(6)
         .all()
     )
+    struktur = (
+        db.query(StrukturOrganisasi)
+        .filter(StrukturOrganisasi.aktif.is_(True))
+        .order_by(StrukturOrganisasi.urutan.asc(), StrukturOrganisasi.id.asc())
+        .all()
+    )
+    grafik = (
+        db.query(GrafikData)
+        .order_by(GrafikData.urutan.asc(), GrafikData.id.asc())
+        .all()
+    )
     urutan = [b.strip() for b in (data.get("urutan_bagian") or "").split(",") if b.strip()]
     return {
         "pengaturan": data,
@@ -151,6 +186,8 @@ def beranda_publik(db: Session = Depends(get_db)):
             "layanan": data.get("tampil_layanan", "1") == "1",
             "berita": data.get("tampil_berita", "1") == "1",
             "event": data.get("tampil_event", "1") == "1",
+            "struktur": data.get("tampil_struktur", "1") == "1",
+            "grafik": data.get("tampil_grafik", "1") == "1",
         },
         "berita": [_berita_publik_serializer(b) for b in berita],
         "events": [
@@ -166,6 +203,28 @@ def beranda_publik(db: Session = Depends(get_db)):
             }
             for e in events
         ],
+        "struktur": [_serialize_struktur_publik(s) for s in struktur],
+        "grafik": {
+            "jenis": data.get("grafik_jenis", "bar"),
+            "items": [
+                {
+                    "label": g.label,
+                    "nilai": g.nilai,
+                    "keterangan": g.keterangan,
+                }
+                for g in grafik
+            ],
+        },
+    }
+
+
+def _serialize_struktur_publik(s: StrukturOrganisasi) -> dict:
+    return {
+        "id": s.id,
+        "nama": s.nama,
+        "jabatan": s.jabatan,
+        "unit": s.unit,
+        "foto_media_id": s.foto_media_id,
     }
 
 
@@ -263,11 +322,29 @@ def pratinjau_beranda(
         .limit(6)
         .all()
     )
+    struktur = (
+        db.query(StrukturOrganisasi)
+        .order_by(StrukturOrganisasi.urutan.asc(), StrukturOrganisasi.id.asc())
+        .all()
+    )
+    grafik = (
+        db.query(GrafikData)
+        .order_by(GrafikData.urutan.asc(), GrafikData.id.asc())
+        .all()
+    )
     return {
         "pratinjau": True,
         "pengaturan": data,
         "misi": _misi_list(data.get("misi_poin")),
         "berita": [_berita_publik_serializer(b) for b in berita],
+        "struktur": [_serialize_struktur_publik(s) for s in struktur],
+        "grafik": {
+            "jenis": data.get("grafik_jenis", "bar"),
+            "items": [
+                {"label": g.label, "nilai": g.nilai, "keterangan": g.keterangan}
+                for g in grafik
+            ],
+        },
         "events": [
             {
                 "id": e.id,
@@ -643,3 +720,272 @@ def hapus_berita(
     db.delete(b)
     db.commit()
     return {"status": "ok", "pesan": "Berita dihapus (gunakan status 'arsip' untuk menyembunyikan tanpa menghapus)."}
+
+
+# ------------------------------------------------------- struktur kepengurusan
+def _serialize_struktur_admin(s: StrukturOrganisasi) -> dict:
+    return {
+        "id": s.id,
+        "nama": s.nama,
+        "jabatan": s.jabatan,
+        "unit": s.unit,
+        "foto_media_id": s.foto_media_id,
+        "urutan": s.urutan,
+        "aktif": s.aktif,
+        "updated_at": iso_utc(s.updated_at),
+    }
+
+
+@admin_router.get("/struktur")
+def daftar_struktur(
+    admin=Depends(require_roles(ROLES_KONTEN)), db: Session = Depends(get_db)
+):
+    """Seluruh anggota kepengurusan (termasuk nonaktif) terurut urutan tampil."""
+    rows = (
+        db.query(StrukturOrganisasi)
+        .order_by(StrukturOrganisasi.urutan.asc(), StrukturOrganisasi.id.asc())
+        .all()
+    )
+    return {"items": [_serialize_struktur_admin(s) for s in rows]}
+
+
+class StrukturCreate(BaseModel):
+    nama: str = Field(min_length=1, max_length=120)
+    jabatan: str = Field(min_length=1, max_length=120)
+    unit: str | None = Field(default=None, max_length=120)
+    foto_media_id: int | None = None
+    aktif: bool = True
+
+
+@admin_router.post("/struktur", status_code=201)
+def buat_struktur(
+    payload: StrukturCreate,
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    if payload.foto_media_id is not None and not db.get(MediaAsset, payload.foto_media_id):
+        raise HTTPException(404, "Foto anggota tidak ditemukan.")
+    urutan_terakhir = db.query(StrukturOrganisasi.urutan).order_by(
+        StrukturOrganisasi.urutan.desc()
+    ).first()
+    s = StrukturOrganisasi(
+        nama=payload.nama.strip(),
+        jabatan=payload.jabatan.strip(),
+        unit=(payload.unit or "").strip() or None,
+        foto_media_id=payload.foto_media_id,
+        urutan=((urutan_terakhir[0] + 1) if urutan_terakhir else 1),
+        aktif=payload.aktif,
+        created_by=admin.id,
+    )
+    db.add(s)
+    catat_audit(db, admin, "TAMBAH_STRUKTUR", target=f"struktur:{s.nama[:60]}")
+    db.commit()
+    return _serialize_struktur_admin(s)
+
+
+class StrukturUpdate(BaseModel):
+    nama: str | None = Field(default=None, min_length=1, max_length=120)
+    jabatan: str | None = Field(default=None, min_length=1, max_length=120)
+    unit: str | None = Field(default=None, max_length=120)
+    foto_media_id: int | None = None
+    aktif: bool | None = None
+
+
+@admin_router.patch("/struktur/{struktur_id}")
+def ubah_struktur(
+    struktur_id: int,
+    payload: StrukturUpdate,
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    s = db.get(StrukturOrganisasi, struktur_id)
+    if not s:
+        raise HTTPException(404, "Anggota kepengurusan tidak ditemukan.")
+    fset = payload.model_fields_set
+    if payload.nama is not None:
+        s.nama = payload.nama.strip()
+    if payload.jabatan is not None:
+        s.jabatan = payload.jabatan.strip()
+    if "unit" in fset:
+        s.unit = (payload.unit or "").strip() or None
+    if "foto_media_id" in fset:
+        if payload.foto_media_id is not None and not db.get(
+            MediaAsset, payload.foto_media_id
+        ):
+            raise HTTPException(404, "Foto anggota tidak ditemukan.")
+        s.foto_media_id = payload.foto_media_id
+    if payload.aktif is not None:
+        s.aktif = payload.aktif
+    s.updated_at = utcnow()
+    catat_audit(db, admin, "UBAH_STRUKTUR", target=f"struktur:{s.id}")
+    db.commit()
+    return _serialize_struktur_admin(s)
+
+
+@admin_router.post("/struktur/{struktur_id}/geser")
+def geser_struktur(
+    struktur_id: int,
+    arah: str = Query(pattern="^(atas|bawah)$"),
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    """Atur tata letak: naikkan/turunkan posisi anggota pada daftar beranda."""
+    s = db.get(StrukturOrganisasi, struktur_id)
+    if not s:
+        raise HTTPException(404, "Anggota kepengurusan tidak ditemukan.")
+    rows = (
+        db.query(StrukturOrganisasi)
+        .order_by(StrukturOrganisasi.urutan.asc(), StrukturOrganisasi.id.asc())
+        .all()
+    )
+    idx = rows.index(s)
+    tujuan = idx - 1 if arah == "atas" else idx + 1
+    if tujuan < 0 or tujuan >= len(rows):
+        raise HTTPException(422, "Anggota sudah berada di posisi paling ujung.")
+    rows[idx], rows[tujuan] = rows[tujuan], rows[idx]
+    for i, row in enumerate(rows, start=1):
+        row.urutan = i
+    s.updated_at = utcnow()
+    catat_audit(db, admin, "GESER_STRUKTUR", target=f"struktur:{s.id}",
+                detail=f"arah={arah}")
+    db.commit()
+    return {"status": "ok", "urutan_baru": s.urutan}
+
+
+@admin_router.delete("/struktur/{struktur_id}")
+def hapus_struktur(
+    struktur_id: int,
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    s = db.get(StrukturOrganisasi, struktur_id)
+    if not s:
+        raise HTTPException(404, "Anggota kepengurusan tidak ditemukan.")
+    catat_audit(db, admin, "HAPUS_STRUKTUR", target=f"struktur:{s.id}")
+    db.delete(s)
+    db.commit()
+    return {"status": "ok"}
+
+
+# ------------------------------------------------------- grafik statistik beranda
+def _serialize_grafik_admin(g: GrafikData) -> dict:
+    return {
+        "id": g.id,
+        "label": g.label,
+        "nilai": g.nilai,
+        "keterangan": g.keterangan,
+        "urutan": g.urutan,
+        "updated_at": iso_utc(g.updated_at),
+    }
+
+
+@admin_router.get("/grafik")
+def daftar_grafik(
+    admin=Depends(require_roles(ROLES_KONTEN)), db: Session = Depends(get_db)
+):
+    rows = (
+        db.query(GrafikData)
+        .order_by(GrafikData.urutan.asc(), GrafikData.id.asc())
+        .all()
+    )
+    return {"items": [_serialize_grafik_admin(g) for g in rows]}
+
+
+class GrafikCreate(BaseModel):
+    label: str = Field(min_length=1, max_length=60)
+    nilai: int = Field(ge=0)
+    keterangan: str | None = Field(default=None, max_length=200)
+
+
+@admin_router.post("/grafik", status_code=201)
+def buat_grafik(
+    payload: GrafikCreate,
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    """Tambah titik data grafik. Data baru otomatis tampil di beranda."""
+    urutan_terakhir = db.query(GrafikData.urutan).order_by(
+        GrafikData.urutan.desc()
+    ).first()
+    g = GrafikData(
+        label=payload.label.strip(),
+        nilai=payload.nilai,
+        keterangan=(payload.keterangan or "").strip() or None,
+        urutan=((urutan_terakhir[0] + 1) if urutan_terakhir else 1),
+        created_by=admin.id,
+    )
+    db.add(g)
+    catat_audit(db, admin, "TAMBAH_GRAFIK", target=f"grafik:{g.label}")
+    db.commit()
+    return _serialize_grafik_admin(g)
+
+
+class GrafikUpdate(BaseModel):
+    label: str | None = Field(default=None, min_length=1, max_length=60)
+    nilai: int | None = Field(default=None, ge=0)
+    keterangan: str | None = Field(default=None, max_length=200)
+
+
+@admin_router.patch("/grafik/{grafik_id}")
+def ubah_grafik(
+    grafik_id: int,
+    payload: GrafikUpdate,
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    g = db.get(GrafikData, grafik_id)
+    if not g:
+        raise HTTPException(404, "Data grafik tidak ditemukan.")
+    if payload.label is not None:
+        g.label = payload.label.strip()
+    if payload.nilai is not None:
+        g.nilai = payload.nilai
+    if "keterangan" in payload.model_fields_set:
+        g.keterangan = (payload.keterangan or "").strip() or None
+    g.updated_at = utcnow()
+    catat_audit(db, admin, "UBAH_GRAFIK", target=f"grafik:{g.id}")
+    db.commit()
+    return _serialize_grafik_admin(g)
+
+
+@admin_router.post("/grafik/{grafik_id}/geser")
+def geser_grafik(
+    grafik_id: int,
+    arah: str = Query(pattern="^(atas|bawah)$"),
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    g = db.get(GrafikData, grafik_id)
+    if not g:
+        raise HTTPException(404, "Data grafik tidak ditemukan.")
+    rows = (
+        db.query(GrafikData)
+        .order_by(GrafikData.urutan.asc(), GrafikData.id.asc())
+        .all()
+    )
+    idx = rows.index(g)
+    tujuan = idx - 1 if arah == "atas" else idx + 1
+    if tujuan < 0 or tujuan >= len(rows):
+        raise HTTPException(422, "Data sudah berada di posisi paling ujung.")
+    rows[idx], rows[tujuan] = rows[tujuan], rows[idx]
+    for i, row in enumerate(rows, start=1):
+        row.urutan = i
+    g.updated_at = utcnow()
+    catat_audit(db, admin, "GESER_GRAFIK", target=f"grafik:{g.id}", detail=f"arah={arah}")
+    db.commit()
+    return {"status": "ok", "urutan_baru": g.urutan}
+
+
+@admin_router.delete("/grafik/{grafik_id}")
+def hapus_grafik(
+    grafik_id: int,
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    g = db.get(GrafikData, grafik_id)
+    if not g:
+        raise HTTPException(404, "Data grafik tidak ditemukan.")
+    catat_audit(db, admin, "HAPUS_GRAFIK", target=f"grafik:{g.id}")
+    db.delete(g)
+    db.commit()
+    return {"status": "ok"}

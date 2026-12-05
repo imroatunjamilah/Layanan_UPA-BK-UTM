@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard Admin - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=8">
+  <link rel="stylesheet" href="/static/css/style.css?v=9">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -39,41 +39,79 @@
   </header>
 
   <div class="admin-shell">
-    <!-- ===================== Sidebar navigasi (11 menu) ===================== -->
-    <nav class="sidebar" id="sidebar" aria-label="Menu admin">
-      <div class="side-title">Menu Utama</div>
-      <a class="side-link active" data-menu="dashboard" href="#dashboard">🏠 Dashboard</a>
-      <a class="side-link" data-menu="antrean" href="#antrean">📋 Antrean &amp; Penjadwalan</a>
-      <a class="side-link" data-menu="pengguna" href="#pengguna">👥 Data Pengguna</a>
-      <a class="side-link" data-menu="konselor" href="#konselor">🧑‍⚕️ Manajemen Konselor</a>
-      <a class="side-link" data-menu="admin" href="#admin" data-role="admin">🛡️ Manajemen Admin</a>
-      <a class="side-link" data-menu="laporan" href="#laporan">📝 Laporan Evaluasi Konseling</a>
-      <a class="side-link" data-menu="tindaklanjut" href="#tindaklanjut">✅ Persetujuan Tindak Lanjut</a>
-      <a class="side-link" data-menu="statistik" href="#statistik">📊 Statistik &amp; Analisis</a>
-      <div class="side-title">Konten &amp; Sistem</div>
-      <a class="side-link" data-menu="beranda" href="#beranda">🌐 Manajemen Konten Website</a>
-      <a class="side-link" data-menu="ekspor" href="#ekspor">📤 Laporan &amp; Ekspor Data</a>
-      <a class="side-link" data-menu="sistem" href="#sistem">⚙️ Pengaturan Sistem</a>
-      <div class="side-role" id="side-role"></div>
-    </nav>
-
     <main class="admin-content">
+      <!-- ===================== MENU UTAMA: HUB 8 TOMBOL ===================== -->
+      <section class="menu-panel" id="menu-hub">
+        <h2 class="section">Dashboard Admin</h2>
+        <p class="sub" id="hub-salam">Selamat datang. Pilih pengaturan yang ingin dibuka.</p>
+        <div class="hub-grid">
+          <button class="hub-card" data-hub="dashboard" type="button">
+            <span class="hub-ico">🏠</span>
+            <span class="hub-judul">Dashboard</span>
+            <span class="hub-desc">Ringkasan layanan, jadwal terdekat, antrean prioritas, pendaftaran terbaru</span>
+          </button>
+          <button class="hub-card" data-hub="antrean" type="button">
+            <span class="hub-ico">📋</span>
+            <span class="hub-judul">Antrean &amp; Penjadwalan</span>
+            <span class="hub-desc">Kasus urgent/reguler, penugasan konselor, kalender sesi, pengingat</span>
+          </button>
+          <button class="hub-card" data-hub="pengguna" type="button">
+            <span class="hub-ico">👥</span>
+            <span class="hub-judul">Pengguna &amp; Petugas</span>
+            <span class="hub-desc">Data pengguna, petugas tanpa akun, konselor (akun login), akun admin</span>
+          </button>
+          <button class="hub-card" data-hub="laporan" type="button">
+            <span class="hub-ico">📝</span>
+            <span class="hub-judul">Laporan Evaluasi</span>
+            <span class="hub-desc">Arsip laporan pelaksanaan konseling dari konselor + riwayat revisi</span>
+          </button>
+          <button class="hub-card" data-hub="tindaklanjut" type="button">
+            <span class="hub-ico">✅</span>
+            <span class="hub-judul">Persetujuan Tindak Lanjut</span>
+            <span class="hub-desc">Keputusan atas rekomendasi tindak lanjut dari konselor</span>
+          </button>
+          <button class="hub-card" data-hub="statistik" type="button">
+            <span class="hub-ico">📊</span>
+            <span class="hub-judul">Statistik &amp; Ekspor</span>
+            <span class="hub-desc">Grafik &amp; analisis data, unduh laporan Excel/CSV</span>
+          </button>
+          <button class="hub-card" data-hub="beranda" type="button">
+            <span class="hub-ico">🌐</span>
+            <span class="hub-judul">Konten Website</span>
+            <span class="hub-desc">Profil, visi-misi, kepengurusan, grafik, berita, event, tampilan</span>
+          </button>
+          <button class="hub-card" data-hub="sistem" type="button">
+            <span class="hub-ico">⚙️</span>
+            <span class="hub-judul">Pengaturan Sistem</span>
+            <span class="hub-desc">Kata sandi akun, data demo, log audit</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Baris kembali ke hub (tampil saat grup menu terbuka) -->
+      <div class="actions-row hidden" id="back-bar" style="margin:0 0 14px;">
+        <button class="btn ghost small" id="btn-kembali" type="button">&larr; Menu Utama</button>
+      </div>
+
+      <!-- Tab antar-panel grup Pengguna & Petugas -->
+      <div class="group-tabs queue-tabs hidden" id="tabs-pengguna" role="tablist" aria-label="Bagian pengguna & petugas">
+        <button data-gtab="pengguna" type="button">Data Pengguna</button>
+        <button data-gtab="konselor" type="button">Konselor (Akun Login)</button>
+        <button data-gtab="admin" type="button" data-role="admin">Akun Admin (RBAC)</button>
+      </div>
+
       <!-- ===================== 1. DASHBOARD ===================== -->
-      <section class="menu-panel" id="menu-dashboard">
+      <section class="menu-panel hidden" id="menu-dashboard">
         <h2 class="section">Dashboard</h2>
-        <p class="sub">Ringkasan layanan terkini (data aktual dari sistem).</p>
+        <p class="sub">Ringkasan layanan terkini (data aktual dari sistem). Grafik lengkap ada di menu Statistik &amp; Ekspor.</p>
         <div class="stats-grid" id="dash-stats"></div>
         <div class="two-col" style="margin-top:16px;">
           <div class="card">
-            <h3 style="margin-top:0;">Grafik Pengguna per Fakultas</h3>
-            <div id="dash-grafik"></div>
+            <h3 style="margin-top:0;">Jadwal Terdekat</h3>
+            <div class="mini-list" id="dash-jadwal"></div>
           </div>
           <div>
             <div class="card" style="margin-bottom:14px;">
-              <h3 style="margin-top:0;">Jadwal Terdekat</h3>
-              <div class="mini-list" id="dash-jadwal"></div>
-            </div>
-            <div class="card">
               <h3 style="margin-top:0;">Antrean Prioritas Teratas</h3>
               <div class="mini-list" id="dash-antrean"></div>
             </div>
@@ -419,6 +457,12 @@
         <p id="tl-empty" class="sub hidden" style="margin-top:12px;">Belum ada rekomendasi tindak lanjut.</p>
       </section>
 
+      <!-- Tab antar-panel grup Statistik & Ekspor -->
+      <div class="group-tabs queue-tabs hidden" id="tabs-statistik" role="tablist" aria-label="Bagian statistik & ekspor">
+        <button data-gtab="statistik" type="button">Statistik &amp; Analisis</button>
+        <button data-gtab="ekspor" type="button">Ekspor Data</button>
+      </div>
+
       <!-- ===================== 7. STATISTIK & ANALISIS ===================== -->
       <section class="menu-panel hidden" id="menu-statistik">
         <h2 class="section">Statistik &amp; Analisis</h2>
@@ -486,6 +530,8 @@
         <div class="queue-tabs" role="tablist" aria-label="Bagian konten website">
           <button id="kw-tab-profil" type="button" class="active">Profil &amp; Visi-Misi</button>
           <button id="kw-tab-layanan" type="button">Layanan &amp; Kontak</button>
+          <button id="kw-tab-struktur" type="button">Kepengurusan</button>
+          <button id="kw-tab-grafik" type="button">Grafik Statistik</button>
           <button id="kw-tab-berita" type="button">Berita</button>
           <button id="kw-tab-event" type="button">Event &amp; Kegiatan</button>
           <button id="kw-tab-tampilan" type="button">Tampilan &amp; Publikasi</button>
@@ -504,6 +550,77 @@
         <div class="card kw-panel hidden" id="kw-layanan">
           <h3 style="margin-top:0;">Informasi Layanan</h3>
           <div id="beranda-form-layanan"></div>
+        </div>
+
+        <!-- Struktur Kepengurusan -->
+        <div class="card kw-panel hidden" id="kw-struktur">
+          <h3 style="margin-top:0;">Struktur Kepengurusan</h3>
+          <p class="sub">
+            Tampil di bagian <strong>Struktur Kepengurusan</strong> pada beranda. Isi anggota,
+            atur tata letak dengan tombol <strong>Naik/Turun</strong>, dan sembunyikan tanpa
+            menghapus dengan matikan centang tampil.
+          </p>
+          <div class="filter-grid">
+            <div class="field"><label for="sk-judul">Judul bagian</label><input type="text" id="sk-judul"></div>
+            <div class="field"><label for="sk-desk">Deskripsi bagian</label><input type="text" id="sk-desk"></div>
+            <div class="field"><button class="btn small" id="sk-save-teks" style="width:100%;">Simpan Judul &amp; Deskripsi</button></div>
+          </div>
+          <p id="sk-teks-msg" class="form-msg" role="status" aria-live="polite"></p>
+
+          <h3 style="margin-top:18px;">Anggota Kepengurusan</h3>
+          <div class="filter-grid">
+            <div class="field"><label for="sk-nama">Nama</label><input type="text" id="sk-nama" placeholder="mis. Dr. Ahmad Fauzi, M.Psi"></div>
+            <div class="field"><label for="sk-jabatan">Jabatan</label><input type="text" id="sk-jabatan" placeholder="mis. Kepala UPA BK"></div>
+            <div class="field"><label for="sk-unit">Unit / bidang (opsional)</label><input type="text" id="sk-unit" placeholder="mis. Bidang Konseling"></div>
+            <div class="field"><label for="sk-foto">Foto (opsional)</label><select id="sk-foto"><option value="">Tanpa foto</option></select></div>
+            <div class="field"><label><input type="checkbox" id="sk-aktif" checked> Tampilkan di beranda</label></div>
+            <div class="field"><button class="btn small" id="sk-add" style="width:100%;">+ Tambah Anggota</button></div>
+          </div>
+          <p id="sk-msg" class="form-msg" role="status" aria-live="polite"></p>
+          <div style="overflow-x:auto;margin-top:12px;">
+            <table class="data" id="struktur-table">
+              <thead><tr><th>#</th><th>Nama</th><th>Jabatan</th><th>Unit</th><th>Foto</th><th>Tampil</th><th>Tata Letak</th><th>Aksi</th></tr></thead>
+              <tbody id="struktur-tbody"></tbody>
+            </table>
+          </div>
+          <p id="struktur-empty" class="sub hidden" style="margin-top:12px;">Belum ada anggota kepengurusan.</p>
+        </div>
+
+        <!-- Grafik Statistik -->
+        <div class="card kw-panel hidden" id="kw-grafik">
+          <h3 style="margin-top:0;">Grafik Statistik Beranda</h3>
+          <p class="sub">
+            Titik data grafik (mis. per tahun: 2025, 2026, ...). Data lama dapat diedit;
+            <strong>data baru yang ditambahkan otomatis tampil di beranda</strong>.
+          </p>
+          <div class="filter-grid">
+            <div class="field"><label for="gk-judul">Judul bagian</label><input type="text" id="gk-judul"></div>
+            <div class="field"><label for="gk-desk">Deskripsi bagian</label><input type="text" id="gk-desk"></div>
+            <div class="field"><label for="gk-jenis">Jenis grafik</label>
+              <select id="gk-jenis">
+                <option value="bar">Diagram Batang</option>
+                <option value="garis">Diagram Garis</option>
+              </select>
+            </div>
+            <div class="field"><button class="btn small" id="gk-save-teks" style="width:100%;">Simpan Pengaturan Tampilan</button></div>
+          </div>
+          <p id="gk-teks-msg" class="form-msg" role="status" aria-live="polite"></p>
+
+          <h3 style="margin-top:18px;">Titik Data</h3>
+          <div class="filter-grid">
+            <div class="field"><label for="gk-label">Label (mis. 2025)</label><input type="text" id="gk-label" placeholder="2025"></div>
+            <div class="field"><label for="gk-nilai">Nilai</label><input type="number" id="gk-nilai" min="0" value="0"></div>
+            <div class="field"><label for="gk-ket">Keterangan (opsional)</label><input type="text" id="gk-ket" placeholder="mis. jumlah klien layanan individu"></div>
+            <div class="field"><button class="btn small" id="gk-add" style="width:100%;">+ Tambah Data</button></div>
+          </div>
+          <p id="gk-msg" class="form-msg" role="status" aria-live="polite"></p>
+          <div style="overflow-x:auto;margin-top:12px;">
+            <table class="data" id="grafik-table">
+              <thead><tr><th>#</th><th>Label</th><th>Nilai</th><th>Keterangan</th><th>Urutan</th><th>Aksi</th></tr></thead>
+              <tbody id="grafik-tbody"></tbody>
+            </table>
+          </div>
+          <p id="grafik-empty" class="sub hidden" style="margin-top:12px;">Belum ada data grafik.</p>
         </div>
 
         <!-- C: Berita -->
@@ -583,11 +700,13 @@
           <h3 style="margin-top:18px;">Urutan &amp; Tampilan Bagian Beranda</h3>
           <div class="filter-grid">
             <div class="field" style="grid-column:1/-1;">
-              <label for="kw-urutan">Urutan bagian (dipisah koma: tentang, layanan, berita, event)</label>
-              <input type="text" id="kw-urutan" value="tentang,layanan,berita,event">
+              <label for="kw-urutan">Urutan bagian (dipisah koma: tentang, layanan, struktur, grafik, berita, event)</label>
+              <input type="text" id="kw-urutan" value="tentang,layanan,struktur,grafik,berita,event">
             </div>
             <div class="field"><label><input type="checkbox" id="kw-tampil-tentang"> Tampilkan bagian Tentang</label></div>
             <div class="field"><label><input type="checkbox" id="kw-tampil-layanan"> Tampilkan bagian Layanan</label></div>
+            <div class="field"><label><input type="checkbox" id="kw-tampil-struktur"> Tampilkan bagian Kepengurusan</label></div>
+            <div class="field"><label><input type="checkbox" id="kw-tampil-grafik"> Tampilkan bagian Grafik</label></div>
             <div class="field"><label><input type="checkbox" id="kw-tampil-berita"> Tampilkan bagian Berita</label></div>
             <div class="field"><label><input type="checkbox" id="kw-tampil-event"> Tampilkan bagian Event</label></div>
             <div class="field">
@@ -667,10 +786,11 @@
         <div class="card" style="margin-top:16px;" id="demo-card">
           <h3 style="margin-top:0;">Data Demo <span class="hint">(untuk uji tampilan &amp; pelatihan)</span></h3>
           <p class="sub">
-            Mengisi <strong>5 akun admin</strong>, <strong>10 konselor</strong>, dan
-            <strong>20 data konseling</strong> fiktif lengkap (skrining DASS-21, jadwal,
-            laporan pelaksanaan, rekomendasi tindak lanjut, contoh obrolan). Semua nama
-            fiktif ditandai <code>DEMO-</code> dan bisa dihapus utuh kapan saja.
+            Mengisi <strong>5 akun admin</strong>, <strong>10 konselor</strong>,
+            <strong>20 data konseling</strong>, <strong>6 berita</strong>, dan <strong>5 event</strong>
+            fiktif lengkap (skrining DASS-21, jadwal, laporan pelaksanaan, rekomendasi tindak
+            lanjut, contoh obrolan). Semua data fiktif ditandai <code>DEMO-</code> / <code>is_demo</code>
+            dan bisa dihapus utuh kapan saja.
           </p>
           <div class="actions-row">
             <button class="btn small" id="demo-isi">Isi Data Demo</button>
@@ -866,8 +986,8 @@
     <div class="inner"><div>UPA BK UTM - Dashboard Admin</div></div>
   </footer>
 
-  <script src="/static/js/common.js?v=1"></script>
-  <script src="/static/js/admin.js?v=9"></script>
-  <script src="/static/js/admin2.js?v=4"></script>
+  <script src="/static/js/common.js?v=2"></script>
+  <script src="/static/js/admin.js?v=10"></script>
+  <script src="/static/js/admin2.js?v=5"></script>
 </body>
 </html>

@@ -107,6 +107,12 @@ def run_migrations() -> None:
         "draft_value": "TEXT",
     })
 
+    # ---- migrasi v4 (struktur kepengurusan + grafik beranda + demo CMS) ----
+    # Tabel baru (struktur_organisasi, grafik_data) dibuat otomatis oleh
+    # create_all; tabel lama hanya perlu penanda data demo.
+    _ensure_columns("events", {"is_demo": "BOOLEAN DEFAULT 0 NOT NULL"})
+    _ensure_columns("berita", {"is_demo": "BOOLEAN DEFAULT 0 NOT NULL"})
+
 
 def init_db() -> None:
     """Membuat seluruh tabel bila belum ada + menjalankan migrasi (idempoten)."""

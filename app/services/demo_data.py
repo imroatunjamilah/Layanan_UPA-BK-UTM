@@ -14,10 +14,12 @@ Menghasilkan:
       (menunggu_keputusan / disetujui / selesai_ditindaklanjuti),
     * dua contoh percakapan (termasuk satu eskalasi krisis yang konsisten
       dengan status antrean 'perlu_ditinjau_segera').
+- 6 berita dan 5 event demo (status published) untuk mengisi beranda.
 
 Penanda pembersihan (marker):
 - Registrasi demo: kolom `nim` berawalan "DEMO-".
 - Akun demo     : kolom `email` berdomain "@demo.upabk.id".
+- Berita/event  : kolom `is_demo` = True (migrasi aditif).
 
 Semua nama/NIM/kontak SEPENUHNYA FIKTIF dan dibuat deterministik (tanpa random)
 agar jumlah hasil selalu persis 5/10/20 dan dapat diuji otomatis.
@@ -28,10 +30,12 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from ..models import (
+    BeritaItem,
     Conversation,
     CounselingReport,
     CounselingReportRevision,
     Dass21Response,
+    EventItem,
     Followup,
     FollowupRecommendation,
     Message,
@@ -133,6 +137,69 @@ KLIEN = [
      "Stres pekerjaan berkepanjangan, ingin konsultasi manajemen stres."),
 ]
 
+# ---------------------------------------------------------------- berita & event demo
+# (judul, isi, offset_hari_publikasi) - berita demo berstatus published.
+DEMO_BERITA = [
+    ("UPA BK UTM Resmi Meluncurkan Layanan Konseling Daring",
+     "Layanan konseling daring UPA BK UTM kini dapat diakses mahasiswa, dosen, dan "
+     "civitas akademika melalui situs resmi. Pendaftaran dilakukan mandiri, diikuti "
+     "skrining awal, dan pendampingan awal berbasis asisten obrolan sebelum sesi "
+     "dengan konselor profesional. Seluruh proses dijaga kerahasiaannya. (Berita demo)",
+     -45),
+    ("Seminar Kesehatan Mental: Kenali Tanda Early Burnout",
+     "UPA BK UTM menghadirkan seminar kesehatan mental bertema mengenali tanda-tanda "
+     "awal kelelahan akademik (burnout). Acara terbuka bagi seluruh mahasiswa dan "
+     "menampilkan praktisi psikologi klinis sebagai narasumber. (Berita demo)",
+     -30),
+    ("Layanan Konseling Kelompok Dibuka untuk Semester Ini",
+     "Konseling kelompok semester ini menyediakan kelompok pengembangan diri, "
+     "manajemen stres menjelang ujian, dan adaptasi mahasiswa baru. Kuota tiap "
+     "kelompok terbatas; pendaftaran melalui menu Pendaftaran di situs UPA BK. "
+     "(Berita demo)",
+     -21),
+    ("Tips Menjaga Kesehatan Mental di Tengah Kesibukan Kuliah",
+     "Tim UPA BK merangkum beberapa kebiasaan sederhana yang membantu menjaga "
+     "kesejahteraan psikologis: pola tidur teratur, jeda istirahat di antara sesi "
+     "belajar, aktivitas fisik ringan, serta tidak ragu meminta bantuan ketika "
+     "merasa kewalahan. (Berita demo)",
+     -14),
+    ("Kerja Sama UPA BK dengan Fakultas: Penjangkauan Proaktif",
+     "UPA BK UTM menjalin kerja sama dengan fakultas untuk penjangkauan proaktif "
+     "mahasiswa yang menunjukkan penurunan kesejahteraan akademik. Pendekatan "
+     "dilakukan secara ramah, rahasia, dan mengutamakan kesukarelaan mahasiswa. "
+     "(Berita demo)",
+     -7),
+    ("Peringatan Bulan Kesehatan Jiwa: Cek Kondisi Anda Sekarang",
+     "Dalam rangka bulan kesehatan jiwa, UPA BK mengajak civitas akademika melakukan "
+     "pemeriksaan kondisi psikologis melalui skrining DASS-21 yang tersedia di situs "
+     "ini. Hasil skrining bersifat rahasia dan hanya ditinjau petugas berwenang. "
+     "(Berita demo)",
+     -2),
+]
+
+# (judul, deskripsi, offset_hari_mulai, durasi_hari, lokasi) - event demo published.
+DEMO_EVENTS = [
+    ("Class Meeting: Esports & Futsal Ramah Mental",
+     "Turnamen santai antar-program studi untuk mempererat kebersamaan; stand UPA BK "
+     "tersedia untuk konsultasi singkat gratis.",
+     -40, 1, "Lapangan UTM"),
+    ("Workshop Manajemen Stres Menjelang Ujian",
+     "Workshop teknik relaksasi, manajemen waktu, dan pola pikir positif untuk "
+     "menghadapi pekan ujian.",
+     -12, 1, "Ruang Serbaguna FISIP"),
+    ("Bulan Kesehatan Jiwa: Pekan Penjangkauan UPA BK",
+     "Deretan kegiatan edukasi, skrining gratis, dan konsultasi kilat sepanjang pekan.",
+     -1, 3, "Seluruh Fakultas UTM"),
+    ("Peer Counseling Training: Kaum Mahasiswa Pendamping",
+     "Pelatihan dasar pendampingan sebaya bagi mahasiswa yang tergabung di unit "
+     "pendamping fakultas.",
+     14, 2, "Aula Kampus UTM"),
+    ("Public Speaking & Self-Confidence Bootcamp",
+     "Kelas intensif membangun rasa percaya diri dan keterampilan berbicara di depan "
+     "umum bersama fasilitator UPA BK.",
+     30, 1, "Ruang BK 1 UPA BK"),
+]
+
 # Intensitas sintetis per subskala (0.0 normal .. 1.0 sangat berat) untuk 20 klien.
 DASS_INTENSITAS = [
     {"depresi": 0.10, "kecemasan": 0.10, "stres": 0.20},
@@ -187,14 +254,19 @@ def _email_admin(username: str) -> str:
 
 
 def _demo_sudah_ada(db: Session) -> bool:
-    """True bila ada jejak data demo (registrasi DEMO- atau akun @demo.upabk.id)."""
+    """True bila ada jejak data demo (registrasi DEMO-, akun @demo.upabk.id,
+    atau berita/event demo)."""
     ada_reg = db.query(Registration.id).filter(
         Registration.nim.like(f"{DEMO_NIM_PREFIX}%")
     ).first() is not None
     ada_akun = db.query(User.id).filter(
         User.email.like(f"%{DEMO_EMAIL_DOMAIN}")
     ).first() is not None
-    return ada_reg or ada_akun
+    ada_cms = (
+        db.query(BeritaItem.id).filter(BeritaItem.is_demo.is_(True)).first() is not None
+        or db.query(EventItem.id).filter(EventItem.is_demo.is_(True)).first() is not None
+    )
+    return ada_reg or ada_akun or ada_cms
 
 
 def isi_data_demo(db: Session) -> dict:
@@ -307,6 +379,8 @@ def isi_data_demo(db: Session) -> dict:
     jumlah_jadwal = 0
     jumlah_laporan = 0
     jumlah_rekomendasi = 0
+    jumlah_berita = 0
+    jumlah_event = 0
 
     for idx, (nama, status_pengguna, fakultas, prodi, jk, layanan, hari, waktu, keluhan) in enumerate(KLIEN):
         nim = f"{DEMO_NIM_PREFIX}{idx + 1:04d}"
@@ -550,6 +624,33 @@ def isi_data_demo(db: Session) -> dict:
 
         jumlah_reg += 1
 
+    # ---- Berita demo (published, is_demo=True) --------------------------
+    for judul, isi, offset in DEMO_BERITA:
+        db.add(BeritaItem(
+            judul=judul,
+            isi=isi,
+            tanggal_publikasi=hari_ini + timedelta(days=offset),
+            status="published",
+            is_demo=True,
+            created_by=admin_utama.id if admin_utama else None,
+        ))
+        jumlah_berita += 1
+
+    # ---- Event demo (published, is_demo=True) ---------------------------
+    for judul, deskripsi, offset, durasi, lokasi in DEMO_EVENTS:
+        mulai = hari_ini + timedelta(days=offset)
+        db.add(EventItem(
+            judul=judul,
+            deskripsi=deskripsi,
+            tanggal_mulai=mulai,
+            tanggal_selesai=mulai + timedelta(days=durasi - 1) if durasi > 1 else None,
+            lokasi=lokasi,
+            status="published",
+            is_demo=True,
+            created_by=admin_utama.id if admin_utama else None,
+        ))
+        jumlah_event += 1
+
     db.commit()
     return {
         "ok": True,
@@ -561,13 +662,16 @@ def isi_data_demo(db: Session) -> dict:
             "jadwal": jumlah_jadwal,
             "laporan": jumlah_laporan,
             "rekomendasi_tindak_lanjut": jumlah_rekomendasi,
+            "berita": jumlah_berita,
+            "event": jumlah_event,
         },
         "akun": akun,
     }
 
 
 def hapus_data_demo(db: Session) -> dict:
-    """Hapus seluruh data demo (registrasi DEMO-*, akun @demo.upabk.id, petugas demo)."""
+    """Hapus seluruh data demo (registrasi DEMO-*, akun @demo.upabk.id, petugas demo,
+    berita/event demo)."""
     regs = db.query(Registration).filter(Registration.nim.like(f"{DEMO_NIM_PREFIX}%")).all()
     reg_ids = [r.id for r in regs]
     jumlah_reg = len(reg_ids)
@@ -597,6 +701,15 @@ def hapus_data_demo(db: Session) -> dict:
     for p in petugas_demo:
         db.delete(p)
 
+    berita_demo = db.query(BeritaItem).filter(BeritaItem.is_demo.is_(True)).all()
+    jumlah_berita = len(berita_demo)
+    for b in berita_demo:
+        db.delete(b)
+    event_demo = db.query(EventItem).filter(EventItem.is_demo.is_(True)).all()
+    jumlah_event = len(event_demo)
+    for e in event_demo:
+        db.delete(e)
+
     from ..routers.deps import lepas_referensi_user
 
     for u in users_demo:
@@ -610,5 +723,7 @@ def hapus_data_demo(db: Session) -> dict:
             "registrations_dihapus": jumlah_reg,
             "akun_dihapus": jumlah_akun,
             "petugas_dihapus": len(petugas_demo),
+            "berita_dihapus": jumlah_berita,
+            "event_dihapus": jumlah_event,
         },
     }

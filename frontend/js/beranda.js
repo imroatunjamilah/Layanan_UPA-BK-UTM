@@ -44,6 +44,37 @@
         p.persyaratan_layanan ? "Persyaratan: " + p.persyaratan_layanan : "";
     }
 
+    // Struktur kepengurusan (aktif saja, terurut dari server)
+    if (tampil.struktur !== false && data.struktur && data.struktur.length) {
+      document.getElementById("sec-struktur").classList.remove("hidden");
+      if (p.judul_struktur) document.getElementById("judul-struktur").textContent = p.judul_struktur;
+      document.getElementById("deskripsi-struktur").textContent = p.deskripsi_struktur || "";
+      const grid = document.getElementById("struktur-grid");
+      grid.innerHTML = data.struktur.map((s) => {
+        const foto = s.foto_media_id
+          ? `<img class="struktur-foto" src="/api/media/${encodeURIComponent(s.foto_media_id)}" alt="Foto ${esc(s.nama)}">`
+          : `<div class="struktur-foto struktur-foto-kosong">${esc((s.nama || "?").charAt(0).toUpperCase())}</div>`;
+        return `<div class="card step-card struktur-card">${foto}
+          <h3>${esc(s.nama)}</h3>
+          <p class="struktur-jabatan">${esc(s.jabatan)}</p>
+          ${s.unit ? `<p class="sub">${esc(s.unit)}</p>` : ""}</div>`;
+      }).join("");
+    }
+
+    // Grafik statistik (data per tahun/titik dikelola admin)
+    if (tampil.grafik !== false && data.grafik && data.grafik.items && data.grafik.items.length) {
+      document.getElementById("sec-grafik").classList.remove("hidden");
+      if (p.judul_grafik) document.getElementById("judul-grafik").textContent = p.judul_grafik;
+      document.getElementById("deskripsi-grafik").textContent = p.deskripsi_grafik || "";
+      const seri = data.grafik.items.map((g) => ({ label: g.label, jumlah: g.nilai }));
+      const jenis = data.grafik.jenis === "garis" ? "garis" : "bar";
+      const svg = jenis === "garis" ? upa.lineChart(seri) : upa.barChart(seri);
+      const catatan = data.grafik.items.filter((g) => g.keterangan).map((g) =>
+        `<div class="mini-item"><strong>${esc(g.label)}</strong> = ${g.nilai} - ${esc(g.keterangan)}</div>`).join("");
+      document.getElementById("grafik-boks").innerHTML = svg +
+        (catatan ? `<div class="mini-list" style="margin-top:12px;">${catatan}</div>` : "");
+    }
+
     // Kontak + jam operasional
     if (p.info_kontak) {
       document.getElementById("isi-kontak").textContent = p.info_kontak;
@@ -88,19 +119,19 @@
       }).join("");
     }
 
-    // Urutan bagian beranda (tentang / berita / event)
+    // Urutan bagian beranda (tentang / struktur / grafik / berita / event)
     const main = document.querySelector("main");
     const urutan = data.urutan_bagian || [];
     const nodeById = {
       tentang: document.getElementById("sec-tentang"),
+      struktur: document.getElementById("sec-struktur"),
+      grafik: document.getElementById("sec-grafik"),
       berita: document.getElementById("sec-berita"),
       event: document.getElementById("sec-event"),
     };
     const terpasang = urutan.filter((k) => nodeById[k] && nodeById[k].parentElement === main);
     if (terpasang.length) {
       // sisipkan sesuai urutan pilihan admin, sebelum bagian "alur layanan"
-      const jangkar = main.querySelector("h2.section") && nodeById.tentang
-        ? null : null;
       const secAlur = [...main.children].find((el) =>
         el.querySelector && el.querySelector("h2") &&
         /Bagaimana alur layanannya/.test(el.querySelector("h2").textContent || ""));

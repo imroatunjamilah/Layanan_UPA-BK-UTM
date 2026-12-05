@@ -26,9 +26,11 @@ def seeded(client, db, admin_headers):
 
 def test_isi_demo_persis_5_admin_10_konselor_20_konseling(client, db, admin_headers, seeded):
     from app.models import (
+        BeritaItem,
         CounselingReportRevision,
         CounselingReport,
         Dass21Response,
+        EventItem,
         Followup,
         FollowupRecommendation,
         Petugas,
@@ -84,9 +86,24 @@ def test_isi_demo_persis_5_admin_10_konselor_20_konseling(client, db, admin_head
     assert seeded["ringkasan"]["registrations"] == 20
     assert seeded["ringkasan"]["admin"] == 5
     assert seeded["ringkasan"]["konselor"] == 10
+    assert seeded["ringkasan"]["berita"] == 6
+    assert seeded["ringkasan"]["event"] == 5
     assert len(seeded["akun"]) == 15
     usernames = {a["username"] for a in seeded["akun"]}
     assert "admin.demo1" in usernames and "konselor.demo10" in usernames
+
+    # Berita & event demo: published + bertanda is_demo.
+    assert db.query(BeritaItem).filter(BeritaItem.is_demo.is_(True)).count() == 6
+    assert db.query(BeritaItem).filter(BeritaItem.is_demo.is_(True)).filter(
+        BeritaItem.status == "published").count() == 6
+    assert db.query(EventItem).filter(EventItem.is_demo.is_(True)).count() == 5
+    # Berita demo ikut tampil di API publik.
+    judul_publik = {b["judul"] for b in client.get("/api/berita").json()["items"]}
+    assert "UPA BK UTM Resmi Meluncurkan Layanan Konseling Daring" in judul_publik
+    # Isi berita demo ditandai jelas sebagai berita demo.
+    isi_demo = [b["isi"] for b in client.get("/api/berita").json()["items"]
+                if b["judul"].startswith("UPA BK UTM Resmi")]
+    assert isi_demo and "(Berita demo)" in isi_demo[0]
 
 
 def test_akun_demo_bisa_login_dan_konselor_lihat_klien(client, db, seeded):
@@ -131,6 +148,8 @@ def test_status_demo(client, db, admin_headers, seeded):
     assert data["aktif"] is True
     assert data["registrations_demo"] == 20
     assert data["akun_demo"] == 15
+    assert data["berita_demo"] == 6
+    assert data["event_demo"] == 5
 
 
 def test_hapus_demo_bersih_tanpa_sentuh_data_asli(client, db, admin_headers, seeded, sample_registration):
@@ -139,10 +158,14 @@ def test_hapus_demo_bersih_tanpa_sentuh_data_asli(client, db, admin_headers, see
     data = resp.json()
     assert data["ringkasan"]["registrations_dihapus"] == 20
     assert data["ringkasan"]["akun_dihapus"] == 15
+    assert data["ringkasan"]["berita_dihapus"] == 6
+    assert data["ringkasan"]["event_dihapus"] == 5
 
     from app.models import (
+        BeritaItem,
         CounselingReport,
         Dass21Response,
+        EventItem,
         Followup,
         FollowupRecommendation,
         Petugas,
@@ -156,6 +179,8 @@ def test_hapus_demo_bersih_tanpa_sentuh_data_asli(client, db, admin_headers, see
     assert db.query(User).filter(User.email.like(DEMO_EMAIL)).count() == 0
     assert db.query(Petugas).filter(Petugas.email.like(DEMO_EMAIL)).count() == 0
     assert db.query(FollowupRecommendation).count() == 0
+    assert db.query(BeritaItem).filter(BeritaItem.is_demo.is_(True)).count() == 0
+    assert db.query(EventItem).filter(EventItem.is_demo.is_(True)).count() == 0
     # Tidak ada jadwal/skrining/laporan demo yang tersisa; data asli tetap utuh.
     reg_asli_id = sample_registration["registration_id"]
     assert db.query(Followup).filter(Followup.registration_id == reg_asli_id).count() == 1

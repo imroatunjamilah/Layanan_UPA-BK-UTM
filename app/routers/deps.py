@@ -18,7 +18,19 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import AuditLog, CounselingReport, EventItem, Followup, MediaAsset, ScheduleReminder, SiteSetting, User
+from ..models import (
+    AuditLog,
+    BeritaItem,
+    CounselingReport,
+    EventItem,
+    Followup,
+    GrafikData,
+    MediaAsset,
+    ScheduleReminder,
+    SiteSetting,
+    StrukturOrganisasi,
+    User,
+)
 from ..security import TokenError, decode_access_token
 
 logger = logging.getLogger("app.api")
@@ -209,5 +221,14 @@ def lepas_referensi_user(db: Session, user_id: int) -> None:
         {"uploaded_by": None}, synchronize_session=False
     )
     db.query(EventItem).filter(EventItem.created_by == user_id).update(
+        {"created_by": None}, synchronize_session=False
+    )
+    db.query(BeritaItem).filter(BeritaItem.created_by == user_id).update(
+        {"created_by": None}, synchronize_session=False
+    )
+    db.query(StrukturOrganisasi).filter(StrukturOrganisasi.created_by == user_id).update(
+        {"created_by": None}, synchronize_session=False
+    )
+    db.query(GrafikData).filter(GrafikData.created_by == user_id).update(
         {"created_by": None}, synchronize_session=False
     )

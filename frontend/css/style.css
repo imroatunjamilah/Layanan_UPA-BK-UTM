@@ -451,6 +451,29 @@ table.data tr.rowlink:hover { background: var(--primary-soft); }
 
 .admin-content { flex: 1 1 auto; padding: 20px 24px 40px; min-width: 0; }
 
+/* ---------- Hub menu utama admin (8 tombol pengaturan) ---------- */
+.hub-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px; margin-top: 16px;
+}
+.hub-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 7px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px 16px; cursor: pointer; text-align: left; min-height: 132px;
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+.hub-card:hover { border-color: var(--primary); box-shadow: 0 6px 18px rgba(107, 70, 168, .14); transform: translateY(-2px); }
+.hub-ico { font-size: 1.6rem; line-height: 1; }
+.hub-judul { font-weight: 700; color: var(--primary-dark); font-size: 1.02rem; }
+.hub-desc { font-size: .85rem; color: var(--muted); line-height: 1.45; }
+
+/* Tab antar-panel dalam satu grup menu */
+.group-tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+
+@media (max-width: 900px) {
+  .admin-content { padding: 16px 12px 32px; }
+}
+
 @media (max-width: 900px) {
   .admin-shell { flex-direction: column; }
   .sidebar { position: static; width: 100%; min-width: 0; min-height: 0;
@@ -467,6 +490,24 @@ table.data tr.rowlink:hover { background: var(--primary-soft); }
 /* ---------- Kartu event beranda ---------- */
 .event-img { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; }
 .event-tanggal { font-size: 0.88rem; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- Kartu struktur kepengurusan beranda ---------- */
+.struktur-foto {
+  width: 96px; height: 96px; border-radius: 50%;
+  object-fit: cover; margin: 0 auto 10px; display: block;
+  border: 3px solid var(--primary-soft);
+}
+.struktur-foto-kosong {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary-soft); color: var(--primary-dark);
+  font-size: 2.2rem; font-weight: 700;
+}
+.struktur-card { text-align: center; }
+.struktur-card h3 { margin: 0 0 4px; }
+.struktur-jabatan { color: var(--accent); font-weight: 600; margin: 0; }
+
+/* ---------- Grafik statistik beranda ---------- */
+.grafik-card { max-width: 860px; }
 
 /* ---------- Pie chart ---------- */
 .pie-wrap { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
