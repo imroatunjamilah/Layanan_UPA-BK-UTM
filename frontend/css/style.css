@@ -540,3 +540,245 @@ table.data tr.rowlink:hover { background: var(--primary-soft); }
 @media (max-width: 900px) {
   .sidebar-toggle { display: inline-block; }
 }
+
+/* ============================================================
+   Revisi v5: maskot Lumi global, interaktif & tampilan ponsel
+   ============================================================ */
+
+/* ---------- Maskot Lumi (inti global, lintas halaman) ---------- */
+.lumi { display: block; width: 100%; }
+.lumi .l-tangan-kanan,
+.lumi .l-tangan-kiri,
+.lumi .l-tubuh,
+.lumi .l-antena,
+.lumi .l-kaki-kiri,
+.lumi .l-kaki-kanan,
+.lumi .l-cahaya,
+.lumi .l-wajah,
+.lumi .l-pupil,
+.lumi .l-p-partikel { transform-box: fill-box; transform-origin: center; }
+.lumi .l-pupil { transition: transform 0.16s ease-out; }
+
+/* idle: napas lembut */
+.lumi-idle .l-tubuh, .lumi-idle .l-wajah, .lumi-idle .l-perut {
+  animation: lumi-breathe 3.2s ease-in-out infinite;
+}
+@keyframes lumi-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+.lumi-idle .l-antena { animation: lumi-antena-sway 3.2s ease-in-out infinite; }
+@keyframes lumi-antena-sway {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-3deg); }
+}
+.lumi .l-cahaya { animation: lumi-glow 2.4s ease-in-out infinite; }
+@keyframes lumi-glow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* wave: lambaikan tangan kanan */
+.lumi-wave .l-tangan-kanan {
+  transform-origin: 12% 30%;
+  animation: lumi-wave-arm 0.9s ease-in-out infinite;
+}
+@keyframes lumi-wave-arm {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-38deg); }
+  60% { transform: rotate(6deg); }
+}
+
+/* attentive: miring pelan seperti memperhatikan */
+.lumi-attentive .l-tubuh, .lumi-attentive .l-wajah {
+  animation: lumi-attend 2.6s ease-in-out infinite;
+}
+@keyframes lumi-attend {
+  0%, 100% { transform: rotate(0deg); }
+  40% { transform: rotate(3deg) translateY(-2px); }
+}
+
+/* happy/nod: angguk kecil */
+.lumi-happy .l-tubuh, .lumi-happy .l-wajah {
+  animation: lumi-nod 0.55s ease-in-out 2;
+  transform-origin: 50% 0%;
+}
+@keyframes lumi-nod {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(5px) rotate(2deg); }
+}
+
+/* walk/jump: lompat kecil ke samping */
+.lumi-walk { animation: lumi-hop 0.6s ease both; }
+@keyframes lumi-hop {
+  0% { transform: translateX(0) translateY(0); }
+  35% { transform: translateX(10px) translateY(-16px); }
+  70% { transform: translateX(16px) translateY(0); }
+  85% { transform: translateX(16px) translateY(-5px); }
+  100% { transform: translateX(16px) translateY(0); }
+}
+.lumi-walk .l-kaki-kiri { animation: lumi-leg-l 0.6s ease both; }
+.lumi-walk .l-kaki-kanan { animation: lumi-leg-r 0.6s ease both; }
+@keyframes lumi-leg-l { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(-7px); } }
+@keyframes lumi-leg-r { 0%, 100% { transform: translateY(0); } 60% { transform: translateY(-7px); } }
+
+/* remind: antena berkedip cepat + sedikit goyang */
+.lumi-remind .l-cahaya { animation: lumi-glow-blink 0.7s ease-in-out 3; }
+@keyframes lumi-glow-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+.lumi-remind .l-tubuh, .lumi-remind .l-wajah {
+  animation: lumi-wiggle 0.9s ease-in-out 2;
+}
+@keyframes lumi-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-3deg); }
+  75% { transform: rotate(3deg); }
+}
+
+/* cheer: kedua tangan naik + lompat ganda */
+.lumi-cheer .l-tangan-kiri {
+  transform-origin: 85% 30%;
+  animation: lumi-arm-up-l 0.8s ease-in-out infinite alternate;
+}
+.lumi-cheer .l-tangan-kanan {
+  transform-origin: 12% 30%;
+  animation: lumi-arm-up-r 0.8s ease-in-out infinite alternate;
+}
+@keyframes lumi-arm-up-l { from { transform: rotate(0deg); } to { transform: rotate(-55deg); } }
+@keyframes lumi-arm-up-r { from { transform: rotate(0deg); } to { transform: rotate(55deg); } }
+.lumi-cheer .l-tubuh, .lumi-cheer .l-wajah, .lumi-cheer .l-perut {
+  animation: lumi-celebrate 0.8s ease-in-out infinite;
+}
+@keyframes lumi-celebrate {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+
+/* kedip mata berkala */
+.lumi-idle .l-mata-kiri, .lumi-idle .l-mata-kanan,
+.lumi-attentive .l-mata-kiri, .lumi-attentive .l-mata-kanan,
+.lumi-walk .l-mata-kiri, .lumi-walk .l-mata-kanan,
+.lumi-remind .l-mata-kiri, .lumi-remind .l-mata-kanan,
+.lumi-think .l-mata-kiri, .lumi-think .l-mata-kanan {
+  animation: lumi-blink 4.6s infinite;
+}
+@keyframes lumi-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.08); }
+}
+
+/* poke: Lumi disentuh/diklik - memantul, cahaya berkedip, pipi memerah */
+.lumi-poke { animation: lumi-squish 0.68s cubic-bezier(0.36, 1.6, 0.4, 1) both; }
+@keyframes lumi-squish {
+  0% { transform: scale(1, 1); }
+  30% { transform: scale(1.07, 0.9); }
+  62% { transform: scale(0.95, 1.08) translateY(-7px); }
+  100% { transform: scale(1, 1) translateY(0); }
+}
+.lumi-poke .l-cahaya { animation: lumi-glow-blink 0.3s ease-in-out 3; }
+.lumi-poke .l-pipi { animation: lumi-pipi-pink 0.68s ease; }
+@keyframes lumi-pipi-pink { 0%, 100% { opacity: 0.55; } 40% { opacity: 0.95; } }
+
+/* partikel hati melayang saat Lumi disentuh */
+.lumi .l-p-partikel { animation: lumi-partikel 0.95s ease-out both; }
+@keyframes lumi-partikel {
+  0% { opacity: 0; transform: translateY(8px) scale(0.4); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-30px) scale(1.15); }
+}
+
+/* hover: Lumi sedikit memantul (perangkat ber-mouse) */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lumi { transition: transform 0.25s ease; }
+  .lumi-wrap:hover .lumi { transform: scale(1.04) rotate(-2deg); }
+}
+
+/* Fokus keyboard tetap jelas, fokus sentuhan/klik tanpa kotak */
+.lumi:focus { outline: none; }
+.lumi:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 4px; border-radius: 14px; }
+
+/* ---------- Tombol melayang Lumi (kembali ke atas) ---------- */
+.lumi-fab {
+  position: fixed; right: 14px; bottom: 14px; width: 64px; height: 64px;
+  border: none; padding: 5px; border-radius: 999px; cursor: pointer;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(43, 35, 64, 0.28);
+  border: 1px solid var(--line);
+  z-index: 45; opacity: 0; visibility: hidden;
+  transform: translateY(16px) scale(0.9);
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
+}
+.lumi-fab.show { opacity: 1; visibility: visible; transform: none; }
+.lumi-fab:active { transform: scale(0.92); }
+.lumi-fab .lumi-wrap { width: 100%; }
+
+/* ---------- Sentuhan seru: hero hidup + feedback sentuhan ---------- */
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+.btn { transition: background 0.15s ease, transform 0.12s ease; }
+.btn:active { transform: scale(0.97); }
+
+.hero { position: relative; overflow: hidden; }
+.hero > * { position: relative; }
+.hero::before, .hero::after {
+  content: ""; position: absolute; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.13);
+  animation: hero-float 7s ease-in-out infinite;
+  pointer-events: none;
+}
+.hero::before { width: 150px; height: 150px; right: -42px; top: -52px; }
+.hero::after { width: 88px; height: 88px; right: 58px; bottom: -34px; animation-delay: 1.6s; }
+@keyframes hero-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-14px) scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero::before, .hero::after { animation: none; }
+}
+
+/* Lumi ikut menghormati preferensi gerakan minimal */
+@media (prefers-reduced-motion: reduce) {
+  .lumi, .lumi * { animation: none !important; transition: none !important; }
+}
+body.reduced-motion .lumi, body.reduced-motion .lumi * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ---------- Utility: tabel digeser horizontal di layar kecil ---------- */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* Kartu melebar penuh pada grid kolom apa pun (aman untuk tampilan ponsel) */
+.span-all { grid-column: 1 / -1; }
+
+/* ============================================================
+   Pola ponsel: nyaman & seru saat dibuka dari HP
+   ============================================================ */
+@media (max-width: 640px) {
+  main { width: 92%; padding: 20px 0 40px; }
+  .hero { padding: 26px 20px; border-radius: 16px; }
+  .hero h1 { font-size: 1.32rem; }
+  .hero p { font-size: 0.95rem; }
+  .site-header .inner { gap: 8px; padding: 10px 0; }
+  .brand-logo { width: 40px; height: 40px; }
+  .brand strong { font-size: 0.95rem; }
+  .brand span { font-size: 0.7rem; }
+  nav.top-nav { gap: 4px; width: 100%; }
+  nav.top-nav a { padding: 9px 12px; font-size: 0.9rem; }
+  .card { padding: 18px 16px; }
+  .btn { padding: 13px 18px; font-size: 0.98rem; }
+  .btn.small { padding: 10px 14px; }
+  /* 16px mencegah iOS memperbesar otomatis saat fokus input */
+  input[type="text"], input[type="email"], select, textarea { font-size: 16px; padding: 12px; }
+  .modal-backdrop { padding: 16px 10px; }
+  .modal { padding: 18px 14px; }
+  .chat-box { height: calc(100dvh - 320px); min-height: 360px; }
+  .stats-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .stat-card .num { font-size: 1.45rem; }
+  .week-grid { grid-template-columns: repeat(7, minmax(128px, 1fr)); }
+  .month-grid { grid-template-columns: repeat(7, minmax(104px, 1fr)); }
+  .score-cards .sc { flex: 1 1 40%; }
+  .site-footer .inner { justify-content: center; text-align: center; }
+  .lumi-fab { right: 10px; bottom: 10px; width: 58px; height: 58px; }
+}

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>UPA BK UTM - Layanan Konseling Mahasiswa</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=9">
+  <link rel="stylesheet" href="/static/css/style.css?v=10">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -42,7 +42,7 @@
     <section id="sec-tentang" class="hidden">
       <h2 class="section">Tentang UPA BK</h2>
       <div class="grid-3">
-        <div class="card step-card" style="grid-column:span 3;">
+        <div class="card step-card span-all">
           <h3>Sejarah</h3>
           <p id="isi-sejarah"></p>
         </div>
@@ -58,11 +58,11 @@
           <h3>Misi</h3>
           <ol id="isi-misi" style="margin:0;padding-left:20px;"></ol>
         </div>
-        <div class="card step-card" style="grid-column:span 3;">
+        <div class="card step-card span-all">
           <h3>Tujuan</h3>
           <p id="isi-tujuan"></p>
         </div>
-        <div class="card step-card" style="grid-column:span 3;">
+        <div class="card step-card span-all">
           <h3>Layanan</h3>
           <p id="isi-layanan"></p>
           <p class="sub" id="isi-persyaratan"></p>
@@ -145,7 +145,10 @@
     </div>
   </footer>
 
-  <script src="/static/js/common.js?v=2"></script>
-  <script src="/static/js/beranda.js?v=3"></script>
+  <button class="lumi-fab" id="lumi-fab" type="button" title="Lumi - kembali ke atas" aria-label="Lumi: kembali ke atas"></button>
+
+  <script src="/static/js/common.js?v=3"></script>
+  <script src="/static/js/lumi.js?v=2"></script>
+  <script src="/static/js/beranda.js?v=4"></script>
 </body>
 </html>

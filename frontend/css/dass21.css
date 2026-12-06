@@ -1,6 +1,8 @@
 /* ============================================================
-   Halaman Skrining DASS-21 + Maskot Lumi - UPA BK UTM
+   Halaman Skrining DASS-21 - UPA BK UTM
    Warna: ungu dominan, putih/krem pendukung, aksen hijau antena.
+   Catatan: animasi inti maskot Lumi kini global di style.css
+   (dipindah agar Lumi bisa tampil di halaman mana pun).
    ============================================================ */
 
 .dass21-page main { max-width: 720px; }
@@ -29,7 +31,7 @@
 
 .dass-center { justify-content: center; }
 
-/* ---------- Lumi ---------- */
+/* ---------- slot & ukuran Lumi (layout saja) ---------- */
 .lumi-slot { flex-shrink: 0; }
 .lumi-lg { width: 132px; }
 .lumi-sm { width: 84px; }
@@ -52,125 +54,6 @@
 }
 .lumi-bubble p { margin: 0; line-height: 1.65; }
 .lumi-bubble-sm { padding: 8px 12px; border-radius: 12px 12px 12px 3px; font-size: 0.92rem; }
-
-/* ---------- animasi Lumi ---------- */
-.lumi { display: block; width: 100%; }
-.lumi .l-tangan-kanan,
-.lumi .l-tangan-kiri,
-.lumi .l-tubuh,
-.lumi .l-antena,
-.lumi .l-kaki-kiri,
-.lumi .l-kaki-kanan,
-.lumi .l-cahaya,
-.lumi .l-wajah { transform-box: fill-box; transform-origin: center; }
-
-/* idle: napas lembut */
-.lumi-idle .l-tubuh, .lumi-idle .l-wajah, .lumi-idle .l-perut {
-  animation: lumi-breathe 3.2s ease-in-out infinite;
-}
-@keyframes lumi-breathe {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-.lumi-idle .l-antena { animation: lumi-antena-sway 3.2s ease-in-out infinite; }
-@keyframes lumi-antena-sway {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(-3deg); }
-}
-.lumi .l-cahaya { animation: lumi-glow 2.4s ease-in-out infinite; }
-@keyframes lumi-glow {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
-}
-
-/* wave: lambaikan tangan kanan */
-.lumi-wave .l-tangan-kanan {
-  transform-origin: 12% 30%;
-  animation: lumi-wave-arm 0.9s ease-in-out infinite;
-}
-@keyframes lumi-wave-arm {
-  0%, 100% { transform: rotate(0deg); }
-  30% { transform: rotate(-38deg); }
-  60% { transform: rotate(6deg); }
-}
-
-/* attentive: miring pelan seperti memperhatikan */
-.lumi-attentive .l-tubuh, .lumi-attentive .l-wajah {
-  animation: lumi-attend 2.6s ease-in-out infinite;
-}
-@keyframes lumi-attend {
-  0%, 100% { transform: rotate(0deg); }
-  40% { transform: rotate(3deg) translateY(-2px); }
-}
-
-/* happy/nod: angguk kecil */
-.lumi-happy .l-tubuh, .lumi-happy .l-wajah {
-  animation: lumi-nod 0.55s ease-in-out 2;
-  transform-origin: 50% 0%;
-}
-@keyframes lumi-nod {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(5px) rotate(2deg); }
-}
-
-/* walk/jump: lompat kecil ke samping */
-.lumi-walk { animation: lumi-hop 0.6s ease both; }
-@keyframes lumi-hop {
-  0% { transform: translateX(0) translateY(0); }
-  35% { transform: translateX(10px) translateY(-16px); }
-  70% { transform: translateX(16px) translateY(0); }
-  85% { transform: translateX(16px) translateY(-5px); }
-  100% { transform: translateX(16px) translateY(0); }
-}
-.lumi-walk .l-kaki-kiri { animation: lumi-leg-l 0.6s ease both; }
-.lumi-walk .l-kaki-kanan { animation: lumi-leg-r 0.6s ease both; }
-@keyframes lumi-leg-l { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(-7px); } }
-@keyframes lumi-leg-r { 0%, 100% { transform: translateY(0); } 60% { transform: translateY(-7px); } }
-
-/* remind: antena berkedip cepat + sedikit goyang */
-.lumi-remind .l-cahaya { animation: lumi-glow-blink 0.7s ease-in-out 3; }
-@keyframes lumi-glow-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
-.lumi-remind .l-tubuh, .lumi-remind .l-wajah {
-  animation: lumi-wiggle 0.9s ease-in-out 2;
-}
-@keyframes lumi-wiggle {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-3deg); }
-  75% { transform: rotate(3deg); }
-}
-
-/* cheer: kedua tangan naik + lompat ganda */
-.lumi-cheer .l-tangan-kiri {
-  transform-origin: 85% 30%;
-  animation: lumi-arm-up-l 0.8s ease-in-out infinite alternate;
-}
-.lumi-cheer .l-tangan-kanan {
-  transform-origin: 12% 30%;
-  animation: lumi-arm-up-r 0.8s ease-in-out infinite alternate;
-}
-@keyframes lumi-arm-up-l { from { transform: rotate(0deg); } to { transform: rotate(-55deg); } }
-@keyframes lumi-arm-up-r { from { transform: rotate(0deg); } to { transform: rotate(55deg); } }
-.lumi-cheer .l-tubuh, .lumi-cheer .l-wajah, .lumi-cheer .l-perut {
-  animation: lumi-celebrate 0.8s ease-in-out infinite;
-}
-@keyframes lumi-celebrate {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-9px); }
-}
-
-/* kedip mata berkala */
-.lumi .l-mata-kiri, .lumi .l-mata-kanan { transform-box: fill-box; transform-origin: center; }
-.lumi-idle .l-mata-kiri, .lumi-idle .l-mata-kanan,
-.lumi-attentive .l-mata-kiri, .lumi-attentive .l-mata-kanan,
-.lumi-walk .l-mata-kiri, .lumi-walk .l-mata-kanan,
-.lumi-remind .l-mata-kiri, .lumi-remind .l-mata-kanan,
-.lumi-think .l-mata-kiri, .lumi-think .l-mata-kanan {
-  animation: lumi-blink 4.6s infinite;
-}
-@keyframes lumi-blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  95% { transform: scaleY(0.08); }
-}
 
 /* ---------- progres ---------- */
 .dass-progress-wrap { margin: 4px 2px 2px; }
@@ -235,12 +118,11 @@
 
 /* ---------- aksesibilitas: kurangi animasi ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .lumi *, .lumi, .dass-stage, .dass-qcard, .dass-progress-fill {
+  .dass-stage, .dass-qcard, .dass-progress-fill {
     animation: none !important;
     transition: none !important;
   }
 }
-body.reduced-motion .lumi *, body.reduced-motion .lumi,
 body.reduced-motion .dass-stage, body.reduced-motion .dass-qcard,
 body.reduced-motion .dass-progress-fill {
   animation: none !important;

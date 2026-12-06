@@ -143,4 +143,16 @@
       return `<span class="badge ${cls}">${upa.escapeHtml(label || status)}</span>`;
     },
   };
+
+  // Bungkus tabel data agar bisa digeser horizontal di layar kecil (ponsel).
+  function bungkusTabel() {
+    document.querySelectorAll("table.data").forEach((t) => {
+      if (!t.parentElement || t.parentElement.classList.contains("table-scroll")) return;
+      const wrap = document.createElement("div");
+      wrap.className = "table-scroll";
+      t.parentNode.insertBefore(wrap, t);
+      wrap.appendChild(t);
+    });
+  }
+  bungkusTabel();
 })();

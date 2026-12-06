@@ -1,5 +1,20 @@
 /* Beranda publik - muat konten dari Manajemen Konten Website (CMS) */
 (async function () {
+  // ---------- Lumi melayang: teman seru + tombol kembali ke atas ----------
+  const fab = document.getElementById("lumi-fab");
+  if (fab && window.Lumi) {
+    const lumiFab = Lumi.create(fab);
+    Lumi.mood(lumiFab, "idle");
+    fab.addEventListener("click", () => {
+      Lumi.mood(lumiFab, "wave");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setTimeout(() => Lumi.mood(lumiFab, "idle"), 1800);
+    });
+    const toggleFab = () => fab.classList.toggle("show", window.scrollY > 420);
+    window.addEventListener("scroll", toggleFab, { passive: true });
+    toggleFab();
+  }
+
   try {
     const data = await fetch("/api/beranda").then((r) => r.json());
     const p = data.pengaturan || {};

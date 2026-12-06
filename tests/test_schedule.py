@@ -130,8 +130,11 @@ def test_create_schedule_auto_marks_dijadwalkan(client, db, admin_headers):
     p = make_petugas(db)
     reg = register_student(client)
 
+    # Tanggal jadwal ditautkan ke query kalender agar aman dijalankan hari apa
+    # pun (mis. hari Minggu: "besok" sudah termasuk minggu berikutnya).
+    tgl = future_date()
     res = client.post("/api/admin/schedule", headers=admin_headers,
-                      json=schedule_body(reg["registration_id"], p.id, jam="9:30"))
+                      json=schedule_body(reg["registration_id"], p.id, tanggal=tgl, jam="9:30"))
     assert res.status_code == 201, res.text
     body = res.json()
     assert body["jam_mulai"] == "09:30"          # normalisasi jam
@@ -142,8 +145,9 @@ def test_create_schedule_auto_marks_dijadwalkan(client, db, admin_headers):
     assert fu.status == "dijadwalkan"            # otomatis naik status
     assert db.query(Schedule).count() == 1
 
-    # masuk kalender mingguan
-    week = client.get("/api/admin/schedule/week", headers=admin_headers).json()
+    # masuk kalender mingguan (minggu yang memuat tanggal jadwal)
+    week = client.get("/api/admin/schedule/week", headers=admin_headers,
+                      params={"start": tgl}).json()
     all_items = [it for d in week["days"] for it in d["items"]]
     assert len(all_items) == 1
     assert all_items[0]["registration_id"] == reg["registration_id"]
@@ -157,8 +161,9 @@ def test_crisis_case_keeps_status_when_scheduled(client, db, admin_headers):
     reg = register_student(client)
     set_crisis(db, reg["registration_id"])
 
+    tgl = future_date()
     res = client.post("/api/admin/schedule", headers=admin_headers,
-                      json=schedule_body(reg["registration_id"], 1))
+                      json=schedule_body(reg["registration_id"], 1, tanggal=tgl))
     assert res.status_code == 201
     fu = db.query(Followup).filter(Followup.registration_id == reg["registration_id"]).first()
     assert fu.status == "perlu_ditinjau_segera"  # penanda darurat TIDAK ditimpa
@@ -168,11 +173,12 @@ def test_crisis_case_keeps_status_when_scheduled(client, db, admin_headers):
                  for it in client.get("/api/admin/schedule/queue", headers=admin_headers).json()["items"]]
     assert reg["registration_id"] not in queue_ids
 
-    # tetap tampil berlabel darurat pada kalender
-    week = client.get("/api/admin/schedule/week", headers=admin_headers).json()
+    # tetap tampil berlabel darurat pada kalender (minggu berisi tanggal jadwal)
+    week = client.get("/api/admin/schedule/week", headers=admin_headers,
+                      params={"start": tgl}).json()
     assert week["total_darurat"] == 1
-    item = week["days"][0]["items"][0] if week["days"][0]["items"] else None
-    assert item is None or item["urgensi"] == "darurat"
+    semua_item = [it for d in week["days"] for it in d["items"]]
+    assert semua_item and semua_item[0]["urgensi"] == "darurat"
 
 
 def test_detail_includes_jadwal_and_priority(client, db, admin_headers):
