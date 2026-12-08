@@ -269,6 +269,11 @@ def _demo_sudah_ada(db: Session) -> bool:
     return ada_reg or ada_akun or ada_cms
 
 
+def demo_sudah_ada(db: Session) -> bool:
+    """Versi publik dari _demo_sudah_ada (dipakai auto-seed saat startup)."""
+    return _demo_sudah_ada(db)
+
+
 def isi_data_demo(db: Session) -> dict:
     """Isi 5 admin + 10 konselor + 20 konseling demo. Idempoten: menolak bila sudah ada."""
     if _demo_sudah_ada(db):

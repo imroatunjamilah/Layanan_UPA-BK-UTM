@@ -58,6 +58,9 @@
   tampilkanIdent(document.getElementById("status_pengguna").value);
 
   // Validasi frontend: nomor darurat berbeda dengan WhatsApp (mirror validasi backend).
+  // Catatan: payload hanya punya SATU kolom `fakultas` - diisi dari select
+  // `fakultas` (mahasiswa) atau input `fakultas_dosen` (dosen). Jangan
+  // memeriksa nama kolom yang tidak pernah dikirim ke server.
   function validasiLocal(payload) {
     const norm = (v) => (v || "").replace(/\D/g, "").replace(/^0/, "62");
     const wa = norm(payload.no_whatsapp);
@@ -66,11 +69,14 @@
     if (!darurat) return "Nomor telepon darurat wajib diisi.";
     if (wa === darurat) return "Nomor telepon darurat harus BERBEDA dari nomor WhatsApp utama.";
     const status = payload.status_pengguna;
-    if (status === "mahasiswa" && (!payload.nim || !payload.fakultas_mhs || !payload.program_studi)) {
-      return "NIM, fakultas, dan program studi wajib diisi untuk mahasiswa.";
+    if (status === "mahasiswa") {
+      if (!payload.nim) return "NIM wajib diisi untuk mahasiswa.";
+      if (!payload.fakultas) return "Fakultas wajib dipilih untuk mahasiswa.";
+      if (!payload.program_studi) return "Program studi wajib diisi untuk mahasiswa (kolom di bawah fakultas).";
     }
-    if (status === "dosen" && (!payload.nip || !payload.fakultas_dosen)) {
-      return "NIP dan fakultas/unit kerja wajib diisi untuk dosen.";
+    if (status === "dosen") {
+      if (!payload.nip) return "NIP wajib diisi untuk dosen.";
+      if (!payload.fakultas) return "Fakultas atau unit kerja wajib diisi untuk dosen.";
     }
     if (status === "umum" && !payload.identitas_lain) {
       return "Identitas wajib diisi untuk pengguna umum.";

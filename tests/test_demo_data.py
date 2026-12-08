@@ -217,3 +217,40 @@ def test_demo_tanpa_login_ditolak(client):
     assert client.post("/api/admin/demo-data").status_code == 401
     assert client.delete("/api/admin/demo-data").status_code == 401
     assert client.get("/api/admin/demo-data/status").status_code == 401
+
+
+# ------------------------------------------------------------------ auto-seed
+def test_auto_seed_startup_sekali_jalan_dan_tidak_ulang(client, db, admin_headers):
+    """Auto-seed saat startup: isi data demo bila belum ada + tulis penanda;
+    startup berikutnya melompat (data demo yang dihapus admin tidak muncul lagi)."""
+    from app.main import DEMO_AUTOSEED_KEY, _ensure_demo_data
+    from app.models import Registration, SiteSetting
+    from app.services.demo_data import demo_sudah_ada
+    from tests.conftest import _State
+
+    assert db.query(SiteSetting).filter(SiteSetting.key == DEMO_AUTOSEED_KEY).count() == 0
+    assert demo_sudah_ada(db) is False
+
+    _ensure_demo_data(_State.Session)  # startup pertama
+
+    assert db.query(Registration).filter(Registration.nim.like(DEMO_NIM)).count() == 20
+    assert db.query(SiteSetting).filter(SiteSetting.key == DEMO_AUTOSEED_KEY).count() == 1
+
+    # Simulasi admin menghapus seluruh data demo lewat API.
+    resp = client.delete("/api/admin/demo-data", headers=admin_headers)
+    assert resp.status_code == 200
+
+    _ensure_demo_data(_State.Session)  # startup berikutnya
+    assert db.query(Registration).filter(Registration.nim.like(DEMO_NIM)).count() == 0
+
+
+def test_penanda_auto_seed_tidak_tayang_di_api_publik(client, db):
+    """Penanda internal (#demo_autoseed) status draft - tidak bocor ke /api/beranda."""
+    import json as _json
+
+    from app.main import DEMO_AUTOSEED_KEY, _ensure_demo_data
+    from tests.conftest import _State
+
+    _ensure_demo_data(_State.Session)
+    payload = client.get("/api/beranda").json()
+    assert DEMO_AUTOSEED_KEY not in _json.dumps(payload)
