@@ -105,12 +105,12 @@ def _mock_case_analysis(system_prompt: str, history: list[dict]) -> str:
 
     if kategori:
         kaitan = (
-            f"Skrining DASS-21 menunjukkan kategori umum: depresi {kategori.get('depresi')}, "
+            f"Hasil skrining menunjukkan kategori umum: depresi {kategori.get('depresi')}, "
             f"kecemasan {kategori.get('kecemasan')}, stres {kategori.get('stres')} "
             "(cut-off publikasi, bukan diagnosis)."
         )
     else:
-        kaitan = "Skrining DASS-21 belum tersedia sehingga analisis bertumpu pada keluhan dan obrolan."
+        kaitan = "Hasil skrining belum tersedia sehingga analisis bertumpu pada keluhan dan obrolan."
 
     if payload.get("keluhan") and payload.get("percakapan"):
         sumber_cerita = "keluhan tertulis maupun obrolan chatbox"
@@ -137,7 +137,7 @@ def _mock_case_analysis(system_prompt: str, history: list[dict]) -> str:
     elif not payload.get("percakapan"):
         saran.append("Undang mahasiswa mengisi obrolan pendahuluan untuk memperkaya data.")
     if not dass:
-        saran.append("Ingatkan mahasiswa menyelesaikan skrining DASS-21 bila belum.")
+        saran.append("Ingatkan mahasiswa menyelesaikan skrining kesehatan mental bila belum.")
     saran.append("Konfirmasi preferensi jadwal dan tetapkan petugas penangani.")
     saran.append("Dokumentasikan hasil tinjauan pada catatan tindak lanjut.")
 

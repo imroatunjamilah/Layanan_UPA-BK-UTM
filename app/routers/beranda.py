@@ -16,6 +16,7 @@ di halaman publik; 'arsip' disembunyikan juga. Pengaturan beranda memakai
 status per kunci. Pratinjau tersedia sebelum konten diterbitkan.
 """
 import logging
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
@@ -28,6 +29,7 @@ from ..models import (
     EventItem,
     GrafikData,
     MediaAsset,
+    Registration,
     SiteSetting,
     StrukturOrganisasi,
 )
@@ -86,7 +88,7 @@ DEFAULT_BERANDA: dict[str, str] = {
         "mengisi formulir pendaftaran dan skrining awal."
     ),
     "info_kontak": "Email: upabk@trunojoyo.ac.id | Loket UPA BK, Kampus UTM, Bangkalan",
-    "jam_operasional": "Senin-Jumat, 08.00-15.00 WIB",
+    "jam_operasional": "Setiap hari, pukul 08.00-16.00 WIB",
     # ---- Urutan & tampilan bagian beranda ----
     # Urutan bagian pada halaman publik (dipisah koma).
     "urutan_bagian": "tentang,layanan,struktur,grafik,berita,event",
@@ -106,9 +108,10 @@ DEFAULT_BERANDA: dict[str, str] = {
     "tampil_grafik": "1",
     "judul_grafik": "Statistik Layanan",
     "deskripsi_grafik": (
-        "Data layanan per tahun. Angka diperbarui langsung oleh petugas UPA BK."
+        "Data layanan per tahun. Data lama dikelola petugas UPA BK; data pendaftaran "
+        "terbaru masuk otomatis dari sistem."
     ),
-    "grafik_jenis": "bar",  # bar | garis
+    "grafik_jenis": "bar",  # bar | garis | lingkaran
 }
 
 # Kunci teks yang dipakai publik (kunci komentar "# ..." hanya penanda kelompok).
@@ -168,7 +171,11 @@ def beranda_publik(db: Session = Depends(get_db)):
     struktur = (
         db.query(StrukturOrganisasi)
         .filter(StrukturOrganisasi.aktif.is_(True))
-        .order_by(StrukturOrganisasi.urutan.asc(), StrukturOrganisasi.id.asc())
+        .order_by(
+            StrukturOrganisasi.level.asc(),
+            StrukturOrganisasi.urutan.asc(),
+            StrukturOrganisasi.id.asc(),
+        )
         .all()
     )
     grafik = (
@@ -206,16 +213,58 @@ def beranda_publik(db: Session = Depends(get_db)):
         "struktur": [_serialize_struktur_publik(s) for s in struktur],
         "grafik": {
             "jenis": data.get("grafik_jenis", "bar"),
-            "items": [
-                {
-                    "label": g.label,
-                    "nilai": g.nilai,
-                    "keterangan": g.keterangan,
-                }
-                for g in grafik
-            ],
+            "items": _grafik_items(db, grafik),
         },
     }
+
+
+def _hitung_pendaftaran_per_tahun(db: Session) -> dict[str, int]:
+    """Jumlah pendaftaran per tahun (WIB) langsung dari data sistem."""
+    hitung: dict[str, int] = {}
+    for (created_at,) in db.query(Registration.created_at).all():
+        if created_at is None:
+            continue
+        tahun_wib = (created_at + timedelta(hours=7)).year
+        kunci = str(tahun_wib)
+        hitung[kunci] = hitung.get(kunci, 0) + 1
+    return hitung
+
+
+def _grafik_items(db: Session, manual_rows: list[GrafikData]) -> list[dict]:
+    """Gabungkan data grafik manual (dikelola admin) dengan data otomatis sistem.
+
+    - Urutan data manual (aturan tombol Naik/Turun admin) TETAP dipertahankan;
+    - Tahun yang belum diisi admin otomatis muncul dari jumlah pendaftaran
+      sistem (disisipkan pada posisi tahun yang pas bila tetangganya angka
+      tahun, selain itu ditambahkan di akhir) dan ikut bertambah saat ada
+      pendaftaran baru;
+    - Label tahun yang sudah diisi admin TIDAK ditimpa (data historis tetap).
+    """
+    items: list[dict] = [
+        {"label": g.label, "nilai": g.nilai, "keterangan": g.keterangan}
+        for g in manual_rows
+    ]
+    label_manual = {str(g.label).strip().lower() for g in manual_rows}
+    otomatis = _hitung_pendaftaran_per_tahun(db)
+
+    def posisi_sisip(tahun: int) -> int:
+        for idx, item in enumerate(items):
+            label = str(item["label"]).strip()
+            if label.isdigit() and int(label) > tahun:
+                return idx
+        return len(items)
+
+    for tahun in sorted(otomatis):
+        if tahun.lower() in label_manual:
+            continue
+        item = {
+            "label": tahun,
+            "nilai": otomatis[tahun],
+            "keterangan": "otomatis dari data sistem",
+        }
+        pos = posisi_sisip(int(tahun)) if tahun.isdigit() else len(items)
+        items.insert(pos, item)
+    return items
 
 
 def _serialize_struktur_publik(s: StrukturOrganisasi) -> dict:
@@ -224,6 +273,7 @@ def _serialize_struktur_publik(s: StrukturOrganisasi) -> dict:
         "nama": s.nama,
         "jabatan": s.jabatan,
         "unit": s.unit,
+        "level": s.level or 1,
         "foto_media_id": s.foto_media_id,
     }
 
@@ -324,7 +374,11 @@ def pratinjau_beranda(
     )
     struktur = (
         db.query(StrukturOrganisasi)
-        .order_by(StrukturOrganisasi.urutan.asc(), StrukturOrganisasi.id.asc())
+        .order_by(
+            StrukturOrganisasi.level.asc(),
+            StrukturOrganisasi.urutan.asc(),
+            StrukturOrganisasi.id.asc(),
+        )
         .all()
     )
     grafik = (
@@ -340,10 +394,7 @@ def pratinjau_beranda(
         "struktur": [_serialize_struktur_publik(s) for s in struktur],
         "grafik": {
             "jenis": data.get("grafik_jenis", "bar"),
-            "items": [
-                {"label": g.label, "nilai": g.nilai, "keterangan": g.keterangan}
-                for g in grafik
-            ],
+            "items": _grafik_items(db, grafik),
         },
         "events": [
             {
@@ -729,6 +780,7 @@ def _serialize_struktur_admin(s: StrukturOrganisasi) -> dict:
         "nama": s.nama,
         "jabatan": s.jabatan,
         "unit": s.unit,
+        "level": s.level or 1,
         "foto_media_id": s.foto_media_id,
         "urutan": s.urutan,
         "aktif": s.aktif,
@@ -740,10 +792,14 @@ def _serialize_struktur_admin(s: StrukturOrganisasi) -> dict:
 def daftar_struktur(
     admin=Depends(require_roles(ROLES_KONTEN)), db: Session = Depends(get_db)
 ):
-    """Seluruh anggota kepengurusan (termasuk nonaktif) terurut urutan tampil."""
+    """Seluruh anggota kepengurusan (termasuk nonaktif) terurut tingkat + urutan tampil."""
     rows = (
         db.query(StrukturOrganisasi)
-        .order_by(StrukturOrganisasi.urutan.asc(), StrukturOrganisasi.id.asc())
+        .order_by(
+            StrukturOrganisasi.level.asc(),
+            StrukturOrganisasi.urutan.asc(),
+            StrukturOrganisasi.id.asc(),
+        )
         .all()
     )
     return {"items": [_serialize_struktur_admin(s) for s in rows]}
@@ -753,6 +809,7 @@ class StrukturCreate(BaseModel):
     nama: str = Field(min_length=1, max_length=120)
     jabatan: str = Field(min_length=1, max_length=120)
     unit: str | None = Field(default=None, max_length=120)
+    level: int = Field(default=1, ge=1, le=5)
     foto_media_id: int | None = None
     aktif: bool = True
 
@@ -772,6 +829,7 @@ def buat_struktur(
         nama=payload.nama.strip(),
         jabatan=payload.jabatan.strip(),
         unit=(payload.unit or "").strip() or None,
+        level=max(1, int(payload.level or 1)),
         foto_media_id=payload.foto_media_id,
         urutan=((urutan_terakhir[0] + 1) if urutan_terakhir else 1),
         aktif=payload.aktif,
@@ -787,6 +845,7 @@ class StrukturUpdate(BaseModel):
     nama: str | None = Field(default=None, min_length=1, max_length=120)
     jabatan: str | None = Field(default=None, min_length=1, max_length=120)
     unit: str | None = Field(default=None, max_length=120)
+    level: int | None = Field(default=None, ge=1, le=5)
     foto_media_id: int | None = None
     aktif: bool | None = None
 
@@ -808,6 +867,8 @@ def ubah_struktur(
         s.jabatan = payload.jabatan.strip()
     if "unit" in fset:
         s.unit = (payload.unit or "").strip() or None
+    if payload.level is not None:
+        s.level = max(1, int(payload.level))
     if "foto_media_id" in fset:
         if payload.foto_media_id is not None and not db.get(
             MediaAsset, payload.foto_media_id
@@ -835,7 +896,11 @@ def geser_struktur(
         raise HTTPException(404, "Anggota kepengurusan tidak ditemukan.")
     rows = (
         db.query(StrukturOrganisasi)
-        .order_by(StrukturOrganisasi.urutan.asc(), StrukturOrganisasi.id.asc())
+        .order_by(
+            StrukturOrganisasi.level.asc(),
+            StrukturOrganisasi.urutan.asc(),
+            StrukturOrganisasi.id.asc(),
+        )
         .all()
     )
     idx = rows.index(s)
@@ -888,7 +953,12 @@ def daftar_grafik(
         .order_by(GrafikData.urutan.asc(), GrafikData.id.asc())
         .all()
     )
-    return {"items": [_serialize_grafik_admin(g) for g in rows]}
+    return {
+        "items": [_serialize_grafik_admin(g) for g in rows],
+        # Data otomatis dari sistem (per tahun pendaftaran) yang ikut tampil
+        # di beranda bila admin tidak mengisi label yang sama secara manual.
+        "otomatis": _hitung_pendaftaran_per_tahun(db),
+    }
 
 
 class GrafikCreate(BaseModel):
@@ -989,3 +1059,70 @@ def hapus_grafik(
     db.delete(g)
     db.commit()
     return {"status": "ok"}
+
+
+class GrafikImporItem(BaseModel):
+    label: str = Field(min_length=1, max_length=60)
+    nilai: int = Field(ge=0)
+    keterangan: str | None = Field(default=None, max_length=200)
+
+
+class GrafikImpor(BaseModel):
+    """Impor massal data grafik (untuk visualisasi batang/lingkaran)."""
+
+    items: list[GrafikImporItem] = Field(min_length=1, max_length=200)
+    mode: str = Field(default="tambah", pattern="^(tambah|ganti)$")
+
+
+@admin_router.post("/grafik/impor", status_code=201)
+def impor_grafik(
+    payload: GrafikImpor,
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    """Impor banyak titik data grafik sekaligus (tempel/unggah CSV dari admin).
+
+    - mode "tambah": baris baru disambung di akhir urutan;
+    - mode "ganti" : seluruh data manual diganti dengan baris impor
+      (data otomatis dari sistem tetap digabungkan saat tampil).
+    """
+    if payload.mode == "ganti":
+        jumlah_hapus = db.query(GrafikData).count()
+        db.query(GrafikData).delete()
+        urutan_awal = 0
+    else:
+        jumlah_hapus = 0
+        terakhir = db.query(GrafikData.urutan).order_by(
+            GrafikData.urutan.desc()
+        ).first()
+        urutan_awal = terakhir[0] if terakhir else 0
+
+    dibuat = []
+    for i, item in enumerate(payload.items, start=1):
+        g = GrafikData(
+            label=item.label.strip(),
+            nilai=item.nilai,
+            keterangan=(item.keterangan or "").strip() or None,
+            urutan=urutan_awal + i,
+            created_by=admin.id,
+        )
+        db.add(g)
+        dibuat.append(f"{g.label}={g.nilai}")
+    catat_audit(
+        db, admin, "IMPOR_GRAFIK",
+        target=f"grafik ({len(payload.items)} baris)",
+        detail=f"mode={payload.mode}; " + ", ".join(dibuat[:10]) + ("..." if len(dibuat) > 10 else ""),
+    )
+    db.commit()
+    rows = (
+        db.query(GrafikData)
+        .order_by(GrafikData.urutan.asc(), GrafikData.id.asc())
+        .all()
+    )
+    return {
+        "status": "ok",
+        "mode": payload.mode,
+        "dihapus": jumlah_hapus,
+        "ditambahkan": len(payload.items),
+        "items": [_serialize_grafik_admin(g) for g in rows],
+    }

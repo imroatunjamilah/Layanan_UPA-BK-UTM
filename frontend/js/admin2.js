@@ -311,6 +311,8 @@
       })
       .catch((err) => alert(err.message));
   }
+  // Dipakai juga oleh modal detail kasus (admin.js) untuk unduh PDF dari detail.
+  A.unduhPdfLaporan = unduhPdfLaporan;
 
   // modal detail laporan (read-only, tanpa persetujuan)
   const lapdetailBackdrop = document.getElementById("lapdetail-backdrop");
@@ -467,10 +469,10 @@
           if (cur) sel.value = cur.id;
         }
       }
-      // jam options (07.00-17.00)
+      // jam options (rentang layanan 08.00-16.00)
       const jamSel = document.getElementById("tl-jam");
       if (!jamSel.options.length) {
-        for (let h = 7; h <= 17; h++) {
+        for (let h = 8; h <= 16; h++) {
           jamSel.add(new Option(`${String(h).padStart(2, "0")}:00`, `${String(h).padStart(2, "0")}:00`));
         }
       }
@@ -656,7 +658,8 @@
       document.getElementById("sk-desk").value = p.deskripsi_struktur || "";
       document.getElementById("gk-judul").value = p.judul_grafik || "";
       document.getElementById("gk-desk").value = p.deskripsi_grafik || "";
-      document.getElementById("gk-jenis").value = p.grafik_jenis === "garis" ? "garis" : "bar";
+      document.getElementById("gk-jenis").value =
+        ["garis", "lingkaran"].includes(p.grafik_jenis) ? p.grafik_jenis : "bar";
 
       // media, kepengurusan, grafik, berita & events
       await loadMedia();
@@ -668,7 +671,7 @@
   }
 
   // ---- sub-tab konten website ----
-  const KW_TABS = ["profil", "layanan", "struktur", "grafik", "berita", "event", "tampilan"];
+  const KW_TABS = ["profil", "layanan", "struktur", "grafik", "beritaevent", "tampilan"];
   KW_TABS.forEach((t) => {
     document.getElementById(`kw-tab-${t}`).addEventListener("click", () => {
       KW_TABS.forEach((x) => {
@@ -986,6 +989,7 @@
           <td>${i + 1}</td>
           <td>${esc(s.nama)}</td>
           <td>${esc(s.jabatan)}</td>
+          <td>Tingkat ${s.level || 1}</td>
           <td>${esc(s.unit || "-")}</td>
           <td>${s.foto_media_id ? `<img src="/api/media/${encodeURIComponent(s.foto_media_id)}" alt="" style="height:34px;border-radius:6px;">` : "-"}</td>
           <td>${s.aktif ? '<span class="badge st-selesai">Ya</span>' : '<span class="badge st-menunggu">Sembunyi</span>'}</td>
@@ -1019,6 +1023,7 @@
         document.getElementById("sk-nama").value = s.nama;
         document.getElementById("sk-jabatan").value = s.jabatan;
         document.getElementById("sk-unit").value = s.unit || "";
+        document.getElementById("sk-level").value = String(s.level || 1);
         isiOpsiFoto(document.getElementById("sk-foto"));
         document.getElementById("sk-foto").value = s.foto_media_id || "";
         document.getElementById("sk-aktif").checked = !!s.aktif;
@@ -1042,6 +1047,7 @@
       nama,
       jabatan,
       unit: document.getElementById("sk-unit").value.trim() || null,
+      level: Number(document.getElementById("sk-level").value || "1"),
       foto_media_id: document.getElementById("sk-foto").value
         ? Number(document.getElementById("sk-foto").value) : null,
       aktif: document.getElementById("sk-aktif").checked,
@@ -1060,6 +1066,7 @@
       document.getElementById("sk-nama").value = "";
       document.getElementById("sk-jabatan").value = "";
       document.getElementById("sk-unit").value = "";
+      document.getElementById("sk-level").value = "1";
       document.getElementById("sk-foto").value = "";
       document.getElementById("sk-aktif").checked = true;
       await loadStruktur();
@@ -1086,6 +1093,15 @@
     try {
       const data = await upa.api("/api/admin/grafik");
       const items = data.items || [];
+      const otomatis = data.otomatis || {};
+      const kosong = document.getElementById("grafik-empty");
+      kosong.classList.remove("hidden");
+      const otomatisTxt = Object.keys(otomatis).length
+        ? ` Data otomatis dari sistem (tahun belum diisi manual): ${Object.keys(otomatis).sort().map((k) => `${k}=${otomatis[k]}`).join(", ")}.`
+        : " Data otomatis dari sistem belum ada (belum ada pendaftaran).";
+      kosong.innerHTML = items.length
+        ? `<span>Data manual: ${items.length} baris.</span>${esc(otomatisTxt)}`
+        : `<span>Belum ada data grafik manual.</span>${esc(otomatisTxt)}`;
       const tbody = document.getElementById("grafik-tbody");
       tbody.innerHTML = items.map((g, i) => `
         <tr>
@@ -1102,7 +1118,6 @@
             <button class="btn ghost small" data-gk="hapus" data-id="${g.id}">Hapus</button>
           </td>
         </tr>`).join("");
-      document.getElementById("grafik-empty").classList.toggle("hidden", items.length > 0);
       tbody.querySelectorAll("button[data-gk]").forEach((b) => {
         b.addEventListener("click", () => aksiGrafik(b.dataset.gk, Number(b.dataset.id)));
       });
@@ -1181,6 +1196,56 @@
     } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
   });
 
+  // ---- impor massal data grafik (tempel teks / unggah CSV) ----
+  function parseBarisGrafik(teks) {
+    const items = [];
+    const baris = String(teks || "").split(/\r?\n/).map((b) => b.trim()).filter(Boolean);
+    for (const b of baris) {
+      const bagian = b.split(/[;\t]|,(?=\s*\d+\s*(;|$|\t))\s*/).map((x) => x.trim());
+      const label = (bagian[0] || "").replace(/^["']|["']$/g, "");
+      const nilai = Number((bagian[1] || "").replace(/[^0-9-]/g, ""));
+      const ket = (bagian[2] || "").trim();
+      if (!label || !Number.isFinite(nilai) || nilai < 0) continue;
+      items.push({ label, nilai, keterangan: ket || null });
+    }
+    return items;
+  }
+
+  async function imporGrafik(modeOverride) {
+    const msg = document.getElementById("gk-impor-msg");
+    const teks = document.getElementById("gk-impor-teks").value;
+    const fileEl = document.getElementById("gk-impor-file");
+    let items = parseBarisGrafik(teks);
+    if (!items.length && fileEl.files && fileEl.files[0]) {
+      const isi = await fileEl.files[0].text();
+      items = parseBarisGrafik(isi);
+    }
+    if (!items.length) {
+      setMsg(msg, "Tidak ada baris data valid. Format: label;nilai;keterangan (satu baris per data).", "err");
+      return;
+    }
+    const mode = modeOverride || document.getElementById("gk-mode").value;
+    setMsg(msg, `Mengimpor ${items.length} baris (${mode})...`, "info");
+    try {
+      const r = await upa.api("/api/admin/grafik/impor", {
+        method: "POST",
+        body: JSON.stringify({ items, mode }),
+      });
+      setMsg(msg,
+        `Impor selesai: ${r.ditambahkan} baris ditambahkan${r.dihapus ? `, ${r.dihapus} baris lama diganti` : ""}. Grafik beranda otomatis memuat data ini.`,
+        "ok");
+      document.getElementById("gk-impor-teks").value = "";
+      fileEl.value = "";
+      await loadGrafik();
+    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
+  }
+  document.getElementById("gk-impor").addEventListener("click", () => imporGrafik());
+  document.getElementById("gk-impor-file").addEventListener("change", async (e) => {
+    if (e.target.files && e.target.files[0] && !document.getElementById("gk-impor-teks").value.trim()) {
+      await imporGrafik();
+    }
+  });
+
   // ============================================================
   // 9. LAPORAN & EKSPOR DATA
   // ============================================================
@@ -1237,8 +1302,23 @@
   A.registerLoader("ekspor", loadEkspor);
 
   // ============================================================
-  // 10. PENGATURAN SISTEM
+  // 10. PENGATURAN AKUN & LOG AUDIT
   // ============================================================
+  // Ganti sandi: modal dari tombol topbar "Ganti Sandi".
+  const spBackdrop = document.getElementById("sp-backdrop");
+  document.getElementById("sp-open").addEventListener("click", () => {
+    document.getElementById("sp-lama").value = "";
+    document.getElementById("sp-baru").value = "";
+    const msg = document.getElementById("sp-msg");
+    msg.textContent = ""; msg.className = "form-msg";
+    spBackdrop.classList.remove("hidden");
+  });
+  document.getElementById("sp-close").addEventListener("click", () =>
+    spBackdrop.classList.add("hidden"));
+  spBackdrop.addEventListener("click", (e) => {
+    if (e.target === spBackdrop) spBackdrop.classList.add("hidden");
+  });
+
   document.getElementById("sp-save").addEventListener("click", async () => {
     const msg = document.getElementById("sp-msg");
     const lama = document.getElementById("sp-lama").value;
@@ -1252,6 +1332,7 @@
       document.getElementById("sp-lama").value = "";
       document.getElementById("sp-baru").value = "";
       setMsg(msg, "Kata sandi berhasil diperbarui.", "ok");
+      setTimeout(() => spBackdrop.classList.add("hidden"), 900);
     } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
   });
 
@@ -1272,66 +1353,44 @@
       document.getElementById("audit-empty").classList.toggle("hidden", data.items.length > 0);
     } catch (e) { /* api() */ }
   }
-  A.registerLoader("sistem", loadAudit);
+  A.registerLoader("audit", loadAudit);
   A.refreshers.push(loadAudit);
 
-  // ---------- data demo (menu Pengaturan Sistem) ----------
-  function renderAkunDemo(items) {
-    const box = document.getElementById("demo-akun-box");
-    const tbody = document.getElementById("demo-akun-tbody");
-    if (!box || !tbody) return;
-    tbody.innerHTML = items.map((a) => `
-      <tr>
-        <td>${esc(a.username)}</td>
-        <td>${esc(a.nama)}</td>
-        <td>${esc(a.role)}</td>
-        <td>${esc(a.password)}</td>
-      </tr>`).join("");
-    box.classList.toggle("hidden", !items.length);
+  // ============================================================
+  // 10b. INTEGRASI WHATSAPP (status + uji kirim)
+  // ============================================================
+  async function loadWaStatus() {
+    const prov = document.getElementById("wa-provider");
+    if (!prov) return;
+    try {
+      const st = await upa.api("/api/admin/wa-status", {}, null);
+      prov.textContent = st.provider === "fonnte" ? "Fonnte (gateway WhatsApp)"
+        : st.provider === "mock" ? "Mock/demo (log server)" : st.provider;
+      const badge = document.getElementById("wa-status-badge");
+      const aktif = st.provider === "fonnte" && st.terdaftar;
+      badge.innerHTML = aktif
+        ? '<span class="badge st-selesai">Siap kirim</span>'
+        : '<span class="badge st-menunggu">Belum terdaftar</span>';
+      document.getElementById("wa-ket").textContent = st.keterangan || "";
+    } catch (e) { /* api() */ }
   }
+  A.refreshers.push(loadWaStatus);
 
-  async function muatStatusDemo() {
-    if (state.role !== "admin" && state.role !== "admin_layanan") return;
+  document.getElementById("wa-test-btn").addEventListener("click", async () => {
+    const msg = document.getElementById("wa-msg");
+    const nomor = document.getElementById("wa-test-nomor").value.trim();
+    if (!nomor) { setMsg(msg, "Isi nomor WhatsApp tujuan uji.", "err"); return; }
+    const btn = document.getElementById("wa-test-btn");
+    btn.disabled = true;
+    setMsg(msg, "Mengirim pesan uji...", "info");
     try {
-      const st = await upa.api("/api/admin/demo-data/status");
-      const msg = document.getElementById("demo-msg");
-      if (st.aktif && msg && !msg.textContent) {
-        setMsg(msg,
-          `Data demo sedang aktif: ${st.registrations_demo} konseling, ${st.akun_demo} akun, ${st.berita_demo} berita & ${st.event_demo} event demo di database.`,
-          "info");
-      }
-    } catch (e) { /* abaikan */ }
-  }
-  A.refreshers.push(muatStatusDemo);
-
-  document.getElementById("demo-isi").addEventListener("click", async () => {
-    const msg = document.getElementById("demo-msg");
-    if (!confirm("Isi data demo (5 admin, 10 konselor, 20 konseling, 6 berita, 5 event fiktif)? Semua data fiktif ditandai DEMO-/is_demo dan dapat dihapus utuh kapan saja.")) return;
-    setMsg(msg, "Mengisi data demo...", "info");
-    try {
-      const data = await upa.api("/api/admin/demo-data", { method: "POST" });
-      const r = data.ringkasan;
-      setMsg(msg,
-        `Data demo berhasil dibuat: ${r.admin} admin, ${r.konselor} konselor, ${r.registrations} konseling (${r.dass21} skrining, ${r.jadwal} jadwal, ${r.laporan} laporan, ${r.rekomendasi_tindak_lanjut} rekomendasi tindak lanjut, ${r.berita} berita, ${r.event} event).`,
-        "ok");
-      renderAkunDemo(data.akun || []);
-      A.refreshAll();
+      const r = await upa.api("/api/admin/wa-test", {
+        method: "POST", body: JSON.stringify({ nomor }),
+      }, null);
+      setMsg(msg, (r.terkirim ? "Terkirim: " : "Gagal: ") + (r.keterangan || ""),
+        r.terkirim ? "ok" : "err");
     } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
-  });
-
-  document.getElementById("demo-hapus").addEventListener("click", async () => {
-    const msg = document.getElementById("demo-msg");
-    if (!confirm("Hapus seluruh data demo (konseling DEMO-*, akun *@demo.upabk.id, berita & event demo)? Data asli tidak tersentuh.")) return;
-    setMsg(msg, "Menghapus data demo...", "info");
-    try {
-      const data = await upa.api("/api/admin/demo-data", { method: "DELETE" });
-      const r = data.ringkasan;
-      setMsg(msg,
-        `Data demo dihapus: ${r.registrations_dihapus} konseling, ${r.akun_dihapus} akun, ${r.petugas_dihapus} profil konselor, ${r.berita_dihapus} berita, ${r.event_dihapus} event.`,
-        "ok");
-      renderAkunDemo([]);
-      A.refreshAll();
-    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
+    finally { btn.disabled = false; }
   });
 
   // ---------- mulai router setelah semua loader terdaftar ----------

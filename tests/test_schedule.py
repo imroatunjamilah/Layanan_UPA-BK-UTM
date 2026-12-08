@@ -45,11 +45,24 @@ def due_slot():
 
     Keberagaman jam uji: bila memakai "besok 09:00", sesi bisa berjarak > 24 jam
     (mis. dijalankan pukul 00.04 WIB) sehingga pengingat tidak jatuh tempo.
+    Ditambah: sesi harus dalam rentang jam layanan 08.00-16.00 WIB (aturan
+    presensi), sehingga hasilnya dijepit ke slot layanan terdekat.
     """
     from datetime import datetime, timedelta as _td
     from app.services.scheduling import WIB
 
-    target = datetime.now(WIB) + _td(minutes=90)
+    now = datetime.now(WIB)
+    target = now + _td(minutes=90)
+    batas_awal = now.replace(hour=8, minute=0, second=0, microsecond=0)
+    batas_akhir = now.replace(hour=16, minute=0, second=0, microsecond=0)
+    slot_pengganti = now.replace(hour=15, minute=30, second=0, microsecond=0)
+    if target < batas_awal:
+        target = batas_awal
+    elif target > batas_akhir:
+        # hari ini masih ada slot layanan (sebelum 16.00) -> pakai 15.30 hari ini,
+        # jika tidak gunakan 08.30 besok (masih <= 24 jam, H-1 tetap jatuh tempo).
+        target = slot_pengganti if now < slot_pengganti else (
+            (now + _td(days=1)).replace(hour=8, minute=30, second=0, microsecond=0))
     return target.date().isoformat(), target.strftime("%H:%M")
 
 

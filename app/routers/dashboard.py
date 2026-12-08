@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from ..database import get_db
@@ -32,6 +32,7 @@ from ..models import (
     User,
 )
 from ..services import layanan as layanan_service
+from ..services import options
 from ..services import scheduling as sched_service
 from ..services.report_pdf import build_report_pdf
 from ..utils import iso_utc, utcnow
@@ -97,7 +98,15 @@ def _terapkan_filter(
             Registration.created_at < datetime(int(tahun) + 1, 1, 1),
         )
     if fakultas:
-        query = query.filter(Registration.fakultas == fakultas)
+        # Cocokkan penulisan baku maupun variasi lama (mis. "FISIP" -> FISIB).
+        kode = options.normalisasi_fakultas(fakultas) or fakultas
+        nama_lengkap = dict(options.FAKULTAS_NAMA).get(kode)
+        kandidat = {fakultas.strip(), kode}
+        kandidat |= {a for a, k in options.FAKULTAS_ALIASES.items() if k == kode}
+        syarat = [Registration.fakultas.in_(list(kandidat))]
+        if nama_lengkap:
+            syarat.append(Registration.fakultas.ilike(f"%{nama_lengkap}%"))
+        query = query.filter(or_(*syarat))
     if prodi:
         query = query.filter(Registration.program_studi == prodi)
     if status_pengguna:

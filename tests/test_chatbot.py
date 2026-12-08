@@ -22,7 +22,7 @@ def test_obrolan_ditolak_sebelum_skrining(client, db):
     res = client.post("/api/chat/start", json={
         "registration_id": reg["registration_id"], "chat_token": reg["chat_token"]})
     assert res.status_code == 403
-    assert "DASS-21" in res.json()["detail"]
+    assert "skrining kesehatan mental" in res.json()["detail"]
 
 
 def test_mulai_obrolan_mengembalikan_pembuka_dan_disclaimer(client, db, sample_registration):

@@ -134,7 +134,7 @@ def test_dashboard_statistik_aktual(client, db, admin_headers):
     assert data["total_mahasiswa"] == 1
     assert data["total_permintaan_konseling"] == 1
     assert data["antrean_aktif"] >= 1
-    assert "Fakultas Teknik" in data["grafik_per_fakultas"]
+    assert "FT" in data["grafik_per_fakultas"]
     assert data["per_tingkat_risiko"]["ringan"] >= 1
     assert len(data["antrean_terbaru"]) == 1
 
@@ -520,8 +520,8 @@ def test_statistik_semua_jenis_dari_data_aktual(client, db, admin_headers):
                          fakultas="Fakultas Kedokteran")
     res = client.get("/api/admin/statistik?jenis=fakultas", headers=admin_headers)
     seri = {x["label"]: x["jumlah"] for x in res.json()["seri"]}
-    assert seri.get("Fakultas Teknik") == 1
-    assert seri.get("Fakultas Kedokteran") == 1
+    assert seri.get("FT") == 1
+    assert seri.get("FKIK") == 1
 
     res2 = client.get("/api/admin/statistik?jenis=status_pengguna", headers=admin_headers)
     seri2 = {x["label"].lower(): x["jumlah"] for x in res2.json()["seri"]}

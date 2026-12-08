@@ -113,6 +113,11 @@ def run_migrations() -> None:
     _ensure_columns("events", {"is_demo": "BOOLEAN DEFAULT 0 NOT NULL"})
     _ensure_columns("berita", {"is_demo": "BOOLEAN DEFAULT 0 NOT NULL"})
 
+    # ---- migrasi v5 (struktur bertingkat + jam layanan 08.00-16.00) ----
+    _ensure_columns("struktur_organisasi", {
+        "level": "INTEGER DEFAULT 1 NOT NULL",
+    })
+
 
 def init_db() -> None:
     """Membuat seluruh tabel bila belum ada + menjalankan migrasi (idempoten)."""

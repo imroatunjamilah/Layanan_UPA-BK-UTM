@@ -506,6 +506,58 @@ table.data tr.rowlink:hover { background: var(--primary-soft); }
 .struktur-card h3 { margin: 0 0 4px; }
 .struktur-jabatan { color: var(--accent); font-weight: 600; margin: 0; }
 
+/* ---------- Struktur kepengurusan bertingkat (tree atas ke bawah) ---------- */
+.org-tree { display: flex; flex-direction: column; align-items: stretch; }
+#struktur-tree .org-level {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 14px;
+  position: relative; padding-top: 26px;
+}
+#struktur-tree .org-level::before {
+  /* garis horizontal penghubung antar anggota satu tingkat */
+  content: ""; position: absolute; top: 12px; left: 8%; right: 8%;
+  height: 2px; background: var(--primary-soft); border-radius: 2px;
+}
+#struktur-tree .org-level.org-l1 { padding-top: 0; }
+#struktur-tree .org-level.org-l1::before { display: none; }
+#struktur-tree .org-level.org-solo::before { display: none; }
+#struktur-tree .org-node {
+  position: relative; background: #fff; border: 1.5px solid var(--primary-soft);
+  border-radius: 14px; padding: 14px 16px; text-align: center;
+  min-width: 170px; max-width: 230px; flex: 0 1 auto;
+  box-shadow: 0 2px 8px rgba(107, 70, 168, 0.08);
+}
+#struktur-tree .org-node::before {
+  /* garis vertikal dari tingkat di atas */
+  content: ""; position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
+  width: 2px; height: 14px; background: var(--primary-soft);
+}
+#struktur-tree .org-node::after {
+  /* panah menghadap ke anggota */
+  content: ""; position: absolute; top: -2px; left: 50%; transform: translateX(-50%);
+  border-left: 6px solid transparent; border-right: 6px solid transparent;
+  border-top: 7px solid var(--primary-soft);
+}
+#struktur-tree .org-node.org-tanpa-garis::before,
+#struktur-tree .org-node.org-tanpa-garis::after { display: none; }
+#struktur-tree .org-l1 .org-node::before,
+#struktur-tree .org-l1 .org-node::after { display: none; }
+#struktur-tree .org-node h3 { margin: 0 0 4px; font-size: 1rem; }
+#struktur-tree .org-node .struktur-foto { width: 72px; height: 72px; margin-bottom: 8px; }
+#struktur-tree .org-connector {
+  width: 2px; height: 22px; margin: 0 auto;
+  background: var(--primary-soft); position: relative;
+}
+#struktur-tree .org-connector::after {
+  content: ""; position: absolute; bottom: -1px; left: 50%; transform: translateX(-50%);
+  border-left: 7px solid transparent; border-right: 7px solid transparent;
+  border-top: 9px solid var(--accent);
+}
+@media (max-width: 640px) {
+  #struktur-tree .org-level { flex-direction: column; align-items: center; gap: 12px; }
+  #struktur-tree .org-level::before { display: none; }
+  #struktur-tree .org-node { max-width: 100%; width: 100%; min-width: 0; }
+}
+
 /* ---------- Grafik statistik beranda ---------- */
 .grafik-card { max-width: 860px; }
 

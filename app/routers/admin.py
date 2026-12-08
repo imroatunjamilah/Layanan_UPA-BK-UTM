@@ -604,6 +604,12 @@ def registration_detail(
         )
         for s in reg.schedules
     ]
+    laporan_terakhir = (
+        db.query(CounselingReport)
+        .filter(CounselingReport.registration_id == reg.id)
+        .order_by(CounselingReport.id.desc())
+        .first()
+    )
     return {
         "id": reg.id,
         "nama": reg.nama,
@@ -619,10 +625,20 @@ def registration_detail(
         "conversations": conversations,
         "jadwal": jadwal_items,
         "prioritas_penjadwalan": {"urgensi": urgensi, "alasan": alasan_urgensi},
+        "laporan_terakhir": (
+            {
+                "id": laporan_terakhir.id,
+                "nomor": f"LP-{laporan_terakhir.id:05d}",
+                "status": laporan_terakhir.status,
+                "tanggal_pelaksanaan": str(laporan_terakhir.tanggal_pelaksanaan or ""),
+            }
+            if laporan_terakhir else None
+        ),
         "followup": {
             "status": followup.status if followup else "menunggu_ditinjau",
             "status_label": STATUS_LABELS.get(followup.status, "-") if followup else "Menunggu Ditinjau",
             "catatan_petugas": followup.catatan_petugas if followup else None,
+            "prioritas_override": followup.prioritas_override if followup else None,
             "assigned_admin": followup.assigned_admin.username if followup and followup.assigned_admin else None,
             "petugas": (
                 {
@@ -786,7 +802,7 @@ def schedule_queue(
         "items": items,
         "meta": (
             "Kasus eskalasi krisis selalu di atas. Urutan kelas berikutnya mempertimbangkan "
-            "kategori skrining DASS-21 dan lama menunggu. Keputusan penugasan konselor tetap milik admin."
+            "kategori hasil skrining dan lama menunggu. Keputusan penugasan konselor tetap milik admin."
         ),
     }
 
@@ -890,6 +906,11 @@ def create_schedule(
     except ValueError as e:
         raise HTTPException(422, str(e))
 
+    if not sched_service.jam_dalam_layanan(jam_norm):
+        raise HTTPException(
+            422, "Jam sesi harus dalam rentang layanan 08.00-16.00 WIB."
+        )
+
     if payload.tanggal < sched_service.wib_today():
         raise HTTPException(422, "Tanggal sesi sudah lewat. Pilih tanggal hari ini atau setelahnya (waktu WIB).")
 
@@ -977,6 +998,10 @@ def update_schedule(
             sched.jam_mulai = sched_service.menit_ke_hhmm(sched_service.parse_hhmm(payload.jam_mulai))
         except ValueError as e:
             raise HTTPException(422, str(e))
+        if not sched_service.jam_dalam_layanan(sched.jam_mulai):
+            raise HTTPException(
+                422, "Jam sesi harus dalam rentang layanan 08.00-16.00 WIB."
+            )
     if payload.durasi_menit is not None:
         sched.durasi_menit = payload.durasi_menit
     if payload.tanggal is not None:
@@ -1851,3 +1876,68 @@ def hapus_demo_data(
     db.commit()
     logger.info("DATA DEMO dihapus oleh=%s (%s)", admin.username, ringkas)
     return hasil
+
+
+# ---------------------------------------------------------------- integrasi WhatsApp
+class WaTestRequest(BaseModel):
+    nomor: str = Field(min_length=8, max_length=30)
+
+
+@router.get("/wa-status")
+def wa_status(admin: User = Depends(get_current_admin)):
+    """Status integrasi WhatsApp: penyedia aktif dan apakah sudah terdaftar (token ada)."""
+    terdaftar = bool(settings.WA_API_TOKEN)
+    if settings.WA_PROVIDER == "fonnte":
+        ket = (
+            "Terkoneksi ke gateway Fonnte - pengingat & OTP terkirim nyata."
+            if terdaftar
+            else "Belum terdaftar. Daftar di fonnte.com, verifikasi nomor WhatsApp, "
+            "lalu isi WA_API_TOKEN di environment aplikasi dan restart."
+        )
+    else:
+        ket = (
+            "Mode demo (mock): pesan hanya dicatat di log server, tidak benar-benar "
+            "dikirim. Untuk kirim nyata: daftar di fonnte.com, isi WA_PROVIDER=fonnte "
+            "dan WA_API_TOKEN di environment aplikasi, lalu restart."
+        )
+    return {
+        "provider": settings.WA_PROVIDER,
+        "terdaftar": terdaftar,
+        "keterangan": ket,
+    }
+
+
+@router.post("/wa-test")
+def wa_test(
+    payload: WaTestRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Kirim satu pesan uji WhatsApp untuk memastikan integrasi siap."""
+    nomor = wa_service.normalize_wa(payload.nomor)
+    if not nomor:
+        raise HTTPException(422, "Nomor WhatsApp tidak valid. Contoh: 08123456789.")
+    pesan = (
+        "Uji integrasi WhatsApp UPA BK UTM. Jika Anda menerima pesan ini, "
+        "pengiriman pengingat jadwal & notifikasi layanan sudah berfungsi."
+    )
+    terkirim = wa_service.send_whatsapp(nomor, pesan)
+    catat_audit(
+        db, admin, "WA_UJI_KIRIM", target=nomor,
+        detail=f"provider={settings.WA_PROVIDER}; terkirim={terkirim}",
+    )
+    db.commit()
+    logger.info("WA uji kirim oleh=%s ke=%s provider=%s terkirim=%s",
+                admin.username, nomor, settings.WA_PROVIDER, terkirim)
+    return {
+        "terkirim": terkirim,
+        "provider": settings.WA_PROVIDER,
+        "nomor": nomor,
+        "keterangan": (
+            "Pesan uji terkirim."
+            if terkirim and settings.WA_PROVIDER == "fonnte"
+            else "Pesan uji dicatat di log server (mode demo/mock)."
+            if terkirim
+            else "Pengiriman gagal - periksa token/penyedia WhatsApp."
+        ),
+    }

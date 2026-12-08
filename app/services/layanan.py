@@ -7,6 +7,7 @@ Definisi TINGKAT RISIKO (dipakai lintas modul):
 Kategori DASS-21 bukan diagnosis resmi (lihat dass21_scoring.SEVERITY_DISCLAIMER).
 """
 from ..models import Dass21Response, Followup, Message, Registration
+from ..services import options
 from ..services.crisis import CRISIS_CONFIG
 from ..services.dass21_scoring import classify_subscale
 from ..utils import iso_utc, utcnow
@@ -55,8 +56,14 @@ def identitas_klien(reg: Registration) -> str:
 
 
 def fakultas_label(reg: Registration) -> str:
-    """Fakultas/unit kerja; pengguna umum tanpa fakultas -> 'Umum'."""
-    return reg.fakultas or ("Umum" if reg.status_pengguna == "umum" else "-")
+    """Fakultas/unit kerja dalam penulisan baku (FISIB, FKIS, FT, ...).
+
+    Tulisan bebas dari data lama disamakan lewat normalisasi fakultas agar
+    pengelompokan statistik tidak pecah karena penulisan berbeda.
+    Pengguna umum tanpa fakultas -> 'Umum'.
+    """
+    fak = options.normalisasi_fakultas(reg.fakultas)
+    return fak or ("Umum" if reg.status_pengguna == "umum" else "-")
 
 
 def _jadwal_aktif_terdekat(reg: Registration):

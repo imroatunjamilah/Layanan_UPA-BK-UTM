@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Skrining DASS-21 - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=10">
+  <title>Skrining Kesehatan Mental - UPA BK UTM</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=11">
   <link rel="stylesheet" href="/static/css/dass21.css?v=2">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
@@ -13,7 +13,7 @@
     <div class="inner">
       <a class="brand" href="/">
         <img class="brand-logo" src="/static/img/logo.jpg" alt="Logo UPA BK UTM">
-        <div><strong>UPA BK UTM</strong><span>Skrining DASS-21</span></div>
+        <div><strong>UPA BK UTM</strong><span>Skrining Kesehatan Mental</span></div>
       </a>
       <nav class="top-nav">
         <label class="lumi-motion-toggle" title="Kurangi animasi">
@@ -31,6 +31,24 @@
           <strong>Silakan daftar terlebih dahulu.</strong> Skrining terhubung dengan pendaftaran layanan Anda.
         </div>
         <a class="btn" href="/registrasi.html">Menuju Halaman Pendaftaran</a>
+        <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--primary-soft);">
+          <h3 style="margin:0 0 6px;font-size:1rem;">Sudah pernah mendaftar?</h3>
+          <p class="sub" style="margin:0 0 10px;">Lanjutkan sesi Anda tanpa mendaftar ulang - masukkan identitas dan nomor WhatsApp yang dipakai saat mendaftar.</p>
+          <form id="resume-form">
+            <div class="field">
+              <label for="resume-ident">NIM / NIP / Identitas</label>
+              <input type="text" id="resume-ident" maxlength="30" placeholder="mis. 21011010123">
+            </div>
+            <div class="field">
+              <label for="resume-wa">Nomor WhatsApp saat mendaftar</label>
+              <input type="text" id="resume-wa" maxlength="30" placeholder="mis. 08123456789">
+            </div>
+            <div class="actions-row">
+              <button class="btn" type="submit" id="resume-btn">Lanjutkan Sesi Saya</button>
+            </div>
+            <p id="resume-msg" class="form-msg" role="status" aria-live="polite"></p>
+          </form>
+        </div>
       </div>
 
       <div id="quiz-wrapper" class="hidden">
@@ -87,10 +105,14 @@
           </div>
           <div class="card dass-done-card">
             <div class="banner ok">
-              <strong>Terima kasih!</strong> Jawaban skrining Anda telah tersimpan dan akan
-              ditinjau oleh petugas UPA BK. Sesuai kebijakan layanan, hasil tidak ditampilkan
-              kepada mahasiswa.
+              <strong>Terima kasih!</strong> Data pendaftaran dan jawaban skrining Anda telah
+              berhasil dikirim dan tersimpan.
             </div>
+            <p>
+              <strong>Admin UPA BK akan menghubungi Anda melalui WhatsApp</strong> untuk informasi
+              lebih lanjut terkait proses pendaftaran, penjadwalan, atau tindak lanjut layanan.
+              Sesuai kebijakan layanan, hasil skrining tidak ditampilkan kepada mahasiswa.
+            </p>
             <p>Anda sekarang dapat melanjutkan ke ruang obrolan untuk bercerita lebih lanjut.</p>
             <div class="actions-row dass-center">
               <a class="btn" href="/chatbot.html">Lanjut ke Ruang Obrolan</a>
@@ -106,6 +128,6 @@
   </footer>
 
   <script src="/static/js/lumi.js?v=2"></script>
-  <script src="/static/js/dass21.js?v=2"></script>
+  <script src="/static/js/dass21.js?v=3"></script>
 </body>
 </html>

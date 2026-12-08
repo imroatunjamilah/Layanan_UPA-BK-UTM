@@ -108,12 +108,12 @@ def _fallback_analysis(payload: dict, alasan: str) -> dict:
     if payload.get("percakapan"):
         tema.append("percakapan chatbox")
     if dass:
-        tema.append("hasil skrining DASS-21")
+        tema.append("hasil skrining kesehatan mental")
 
     if not tema:
         ringkasan = "Belum ada data yang dapat dianalisis (keluhan, skrining, dan obrolan kosong)."
         tingkat = "rendah"
-        kaitan = "Skrining DASS-21 belum tersedia."
+        kaitan = "Hasil skrining belum tersedia."
     else:
         ringkasan = "Ringkasan otomatis tidak tersedia (" + alasan + "). Tinjau data sumber berikut: " \
             + ", ".join(tema) + "."
@@ -122,11 +122,11 @@ def _fallback_analysis(payload: dict, alasan: str) -> dict:
         tingkat = "tinggi" if ada_berat else ("sedang" if kategori else "rendah")
         if kategori:
             kaitan = (
-                f"Kategori umum DASS-21: depresi {kategori.get('depresi')}, "
+                f"Kategori umum skrining: depresi {kategori.get('depresi')}, "
                 f"kecemasan {kategori.get('kecemasan')}, stres {kategori.get('stres')}."
             )
         else:
-            kaitan = "Skrining DASS-21 belum tersedia."
+            kaitan = "Hasil skrining belum tersedia."
 
     return {
         "ringkasan": ringkasan,

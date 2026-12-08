@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pendaftaran Layanan - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=10">
+  <link rel="stylesheet" href="/static/css/style.css?v=11">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -52,8 +52,9 @@
           </div>
           <div class="field">
             <label for="fakultas">Fakultas</label>
-            <input type="text" id="fakultas" name="fakultas" maxlength="120"
-              placeholder="mis. Fakultas Teknik">
+            <select id="fakultas" name="fakultas" required>
+              <option value="">- Pilih fakultas -</option>
+            </select>
           </div>
           <div class="field">
             <label for="program_studi">Program Studi</label>
@@ -141,12 +142,17 @@
       <div id="success-panel" class="card hidden">
         <div class="banner ok"><strong>Pendaftaran berhasil!</strong> Data Anda telah tersimpan dan akan ditinjau oleh petugas UPA BK.</div>
         <p>
-          Langkah berikutnya: mengisi skrining DASS-21 (21 pernyataan singkat).
+          Langkah berikutnya: mengisi skrining kesehatan mental (21 pernyataan singkat).
           Skrining membantu petugas memahami kondisi Anda lebih baik.
         </p>
+        <p>
+          <strong>Admin UPA BK akan menghubungi Anda melalui WhatsApp</strong> untuk informasi
+          lebih lanjut terkait proses pendaftaran, penjadwalan, atau tindak lanjut layanan.
+        </p>
         <div class="actions-row">
-          <a class="btn" id="next-dass" href="/dass21.html">Lanjut ke Skrining DASS-21</a>
+          <a class="btn" id="next-dass" href="/dass21.html">Lanjut ke Skrining</a>
         </div>
+        <p class="sub" id="redirect-note" style="margin-top:8px;">Mengarahkan otomatis ke halaman skrining dalam beberapa detik...</p>
       </div>
     </div>
   </main>
@@ -155,6 +161,6 @@
     <div class="inner"><div>UPA BK UTM - Layanan Konseling Mahasiswa</div></div>
   </footer>
 
-  <script src="/static/js/registrasi.js?v=2"></script>
+  <script src="/static/js/registrasi.js?v=3"></script>
 </body>
 </html>

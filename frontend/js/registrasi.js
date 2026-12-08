@@ -35,6 +35,12 @@
       fillSelect(document.getElementById("preferensi_hari"), data.hari, "Pilih hari...");
       fillSelect(document.getElementById("preferensi_waktu"), data.waktu, "Pilih rentang waktu...");
       fillSelect(document.getElementById("jenis_kelamin"), data.jenis_kelamin || [], null, true);
+      // Fakultas baku (kode resmi UTM) agar statistik tidak pecah penulisannya.
+      fillSelect(
+        document.getElementById("fakultas"),
+        (data.fakultas || []).map((f) => ({ value: f.nama, label: `${f.nama} (${f.kode})` })),
+        "- Pilih fakultas -"
+      );
     } catch (e) {
       showError("Gagal memuat opsi form. Pastikan server berjalan, lalu muat ulang halaman.");
     }
@@ -125,9 +131,20 @@
         return;
       }
       try { localStorage.setItem("upa_last_chat_token", data.chat_token); } catch (err) {}
+      // Sesi pengguna (kunci akses) untuk halaman skrining & obrolan - disimpan
+      // di sessionStorage (tab aktif) DAN localStorage (kalau buka tab baru).
+      const sesi = {
+        registration_id: data.registration_id,
+        chat_token: data.chat_token,
+        nama: data.nama,
+      };
+      try { sessionStorage.setItem("upa_reg", JSON.stringify(sesi)); } catch (err) {}
+      try { localStorage.setItem("upa_reg", JSON.stringify(sesi)); } catch (err) {}
       form.classList.add("hidden");
       successPanel.classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
+      // Arah otomatis ke halaman skrining (tanpa mendaftar ulang).
+      setTimeout(() => { location.href = "/dass21.html"; }, 3000);
     } catch (err) {
       showError("Tidak dapat terhubung ke server. Coba lagi.");
     } finally {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard Admin - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=10">
+  <link rel="stylesheet" href="/static/css/style.css?v=11">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -33,6 +33,7 @@
           </div>
         </div>
         <span id="admin-name" style="align-self:center;color:var(--muted);font-size:0.9rem;"></span>
+        <button class="btn ghost small" id="sp-open">Ganti Sandi</button>
         <button class="btn ghost small" id="logout-btn">Keluar</button>
       </nav>
     </div>
@@ -40,7 +41,7 @@
 
   <div class="admin-shell">
     <main class="admin-content">
-      <!-- ===================== MENU UTAMA: HUB 8 TOMBOL ===================== -->
+      <!-- ===================== MENU UTAMA: HUB 6 TOMBOL ===================== -->
       <section class="menu-panel" id="menu-hub">
         <h2 class="section">Dashboard Admin</h2>
         <p class="sub" id="hub-salam">Selamat datang. Pilih pengaturan yang ingin dibuka.</p>
@@ -53,22 +54,17 @@
           <button class="hub-card" data-hub="antrean" type="button">
             <span class="hub-ico">📋</span>
             <span class="hub-judul">Antrean &amp; Penjadwalan</span>
-            <span class="hub-desc">Kasus urgent/reguler, penugasan konselor, kalender sesi, pengingat</span>
+            <span class="hub-desc">Kasus urgent/reguler, penugasan konselor, kalender sesi, pengingat &amp; WhatsApp</span>
           </button>
           <button class="hub-card" data-hub="pengguna" type="button">
             <span class="hub-ico">👥</span>
             <span class="hub-judul">Pengguna &amp; Petugas</span>
-            <span class="hub-desc">Data pengguna, petugas tanpa akun, konselor (akun login), akun admin</span>
+            <span class="hub-desc">Data pengguna, petugas tanpa akun, konselor (akun login), akun admin, log audit</span>
           </button>
           <button class="hub-card" data-hub="laporan" type="button">
             <span class="hub-ico">📝</span>
-            <span class="hub-judul">Laporan Evaluasi</span>
-            <span class="hub-desc">Arsip laporan pelaksanaan konseling dari konselor + riwayat revisi</span>
-          </button>
-          <button class="hub-card" data-hub="tindaklanjut" type="button">
-            <span class="hub-ico">✅</span>
-            <span class="hub-judul">Persetujuan Tindak Lanjut</span>
-            <span class="hub-desc">Keputusan atas rekomendasi tindak lanjut dari konselor</span>
+            <span class="hub-judul">Laporan &amp; Tindak Lanjut</span>
+            <span class="hub-desc">Arsip laporan konselor + keputusan persetujuan tindak lanjut dalam satu tempat</span>
           </button>
           <button class="hub-card" data-hub="statistik" type="button">
             <span class="hub-ico">📊</span>
@@ -78,12 +74,7 @@
           <button class="hub-card" data-hub="beranda" type="button">
             <span class="hub-ico">🌐</span>
             <span class="hub-judul">Konten Website</span>
-            <span class="hub-desc">Profil, visi-misi, kepengurusan, grafik, berita, event, tampilan</span>
-          </button>
-          <button class="hub-card" data-hub="sistem" type="button">
-            <span class="hub-ico">⚙️</span>
-            <span class="hub-judul">Pengaturan Sistem</span>
-            <span class="hub-desc">Kata sandi akun, data demo, log audit</span>
+            <span class="hub-desc">Profil, visi-misi, kepengurusan, grafik, berita &amp; event, tampilan</span>
           </button>
         </div>
       </section>
@@ -98,6 +89,13 @@
         <button data-gtab="pengguna" type="button">Data Pengguna</button>
         <button data-gtab="konselor" type="button">Konselor (Akun Login)</button>
         <button data-gtab="admin" type="button" data-role="admin">Akun Admin (RBAC)</button>
+        <button data-gtab="audit" type="button" data-role="admin">Log Audit</button>
+      </div>
+
+      <!-- Tab antar-panel grup Laporan & Tindak Lanjut -->
+      <div class="group-tabs queue-tabs hidden" id="tabs-laporan" role="tablist" aria-label="Bagian laporan & tindak lanjut">
+        <button data-gtab="laporan" type="button">Laporan Evaluasi</button>
+        <button data-gtab="tindaklanjut" type="button">Persetujuan Tindak Lanjut</button>
       </div>
 
       <!-- ===================== 1. DASHBOARD ===================== -->
@@ -138,6 +136,25 @@
         <div id="antrean-list"></div>
         <p id="antrean-empty" class="sub hidden" style="margin-top:10px;">Tidak ada kasus dalam kategori ini.</p>
 
+        <div class="card" style="margin-top:22px;" id="wa-card">
+          <h3 style="margin-top:0;">Integrasi WhatsApp</h3>
+          <p class="sub">
+            Dipakai untuk pengingat sesi ke mahasiswa/konselor. Status dan keterangan di bawah
+            diambil langsung dari konfigurasi server.
+          </p>
+          <div class="kv-grid">
+            <div><span class="k">Penyedia:</span> <span id="wa-provider">-</span></div>
+            <div><span class="k">Status:</span> <span id="wa-status-badge">-</span></div>
+          </div>
+          <p class="sub" id="wa-ket" style="margin-top:6px;"></p>
+          <div class="actions-row">
+            <input type="text" id="wa-test-nomor" placeholder="Nomor uji, mis. 08123456789" maxlength="30"
+                   style="max-width:260px;">
+            <button class="btn small" id="wa-test-btn">Kirim Pesan Uji</button>
+          </div>
+          <p id="wa-msg" class="form-msg" role="status" aria-live="polite"></p>
+        </div>
+
         <div class="card" id="sec-jadwal" style="margin-top:22px;">
           <h2 class="section">Kalender Jadwal Konseling</h2>
           <div class="cal-toolbar">
@@ -167,7 +184,7 @@
           <div id="cal-legend" class="cal-legend hidden">
             <span><i class="lg lg-today"></i>Hari ini</span>
             <span><i class="lg lg-darurat"></i>Kasus darurat</span>
-            <span><i class="lg lg-tinggi"></i>DASS-21 berat</span>
+            <span><i class="lg lg-tinggi"></i>Skrining berat</span>
             <span><i class="lg lg-normal"></i>Normal</span>
             <span>Klik sesi untuk membuka detail kasus</span>
           </div>
@@ -380,7 +397,8 @@
           Arsip laporan pelaksanaan konseling yang dikirim langsung oleh konselor -
           <strong>tanpa persetujuan admin</strong>. Admin dapat melihat hasil evaluasi,
           membuka detail, mengunduh PDF, dan melihat riwayat revisi. Keputusan atas
-          rekomendasi tindak lanjut ada di menu <strong>Persetujuan Tindak Lanjut</strong>.
+          rekomendasi tindak lanjut ada di tab <strong>Persetujuan Tindak Lanjut</strong>
+          (satu grup menu dengan bagian ini).
         </p>
         <div class="filter-grid">
           <div class="field">
@@ -532,8 +550,7 @@
           <button id="kw-tab-layanan" type="button">Layanan &amp; Kontak</button>
           <button id="kw-tab-struktur" type="button">Kepengurusan</button>
           <button id="kw-tab-grafik" type="button">Grafik Statistik</button>
-          <button id="kw-tab-berita" type="button">Berita</button>
-          <button id="kw-tab-event" type="button">Event &amp; Kegiatan</button>
+          <button id="kw-tab-beritaevent" type="button">Berita &amp; Event</button>
           <button id="kw-tab-tampilan" type="button">Tampilan &amp; Publikasi</button>
         </div>
 
@@ -572,6 +589,16 @@
             <div class="field"><label for="sk-nama">Nama</label><input type="text" id="sk-nama" placeholder="mis. Dr. Ahmad Fauzi, M.Psi"></div>
             <div class="field"><label for="sk-jabatan">Jabatan</label><input type="text" id="sk-jabatan" placeholder="mis. Kepala UPA BK"></div>
             <div class="field"><label for="sk-unit">Unit / bidang (opsional)</label><input type="text" id="sk-unit" placeholder="mis. Bidang Konseling"></div>
+            <div class="field">
+              <label for="sk-level">Tingkat (1 = paling atas)</label>
+              <select id="sk-level">
+                <option value="1">Tingkat 1 - Pimpinan tertinggi</option>
+                <option value="2">Tingkat 2</option>
+                <option value="3">Tingkat 3</option>
+                <option value="4">Tingkat 4</option>
+                <option value="5">Tingkat 5</option>
+              </select>
+            </div>
             <div class="field"><label for="sk-foto">Foto (opsional)</label><select id="sk-foto"><option value="">Tanpa foto</option></select></div>
             <div class="field"><label><input type="checkbox" id="sk-aktif" checked> Tampilkan di beranda</label></div>
             <div class="field"><button class="btn small" id="sk-add" style="width:100%;">+ Tambah Anggota</button></div>
@@ -579,7 +606,7 @@
           <p id="sk-msg" class="form-msg" role="status" aria-live="polite"></p>
           <div style="overflow-x:auto;margin-top:12px;">
             <table class="data" id="struktur-table">
-              <thead><tr><th>#</th><th>Nama</th><th>Jabatan</th><th>Unit</th><th>Foto</th><th>Tampil</th><th>Tata Letak</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>#</th><th>Nama</th><th>Jabatan</th><th>Tingkat</th><th>Unit</th><th>Foto</th><th>Tampil</th><th>Tata Letak</th><th>Aksi</th></tr></thead>
               <tbody id="struktur-tbody"></tbody>
             </table>
           </div>
@@ -592,6 +619,8 @@
           <p class="sub">
             Titik data grafik (mis. per tahun: 2025, 2026, ...). Data lama dapat diedit;
             <strong>data baru yang ditambahkan otomatis tampil di beranda</strong>.
+            <strong>Data otomatis</strong>: jumlah pendaftaran per tahun dari sistem ikut tampil
+            untuk tahun yang belum diisi manual dan bertambah sendiri saat ada pendaftaran baru.
           </p>
           <div class="filter-grid">
             <div class="field"><label for="gk-judul">Judul bagian</label><input type="text" id="gk-judul"></div>
@@ -600,11 +629,37 @@
               <select id="gk-jenis">
                 <option value="bar">Diagram Batang</option>
                 <option value="garis">Diagram Garis</option>
+                <option value="lingkaran">Diagram Lingkaran</option>
               </select>
             </div>
             <div class="field"><button class="btn small" id="gk-save-teks" style="width:100%;">Simpan Pengaturan Tampilan</button></div>
           </div>
           <p id="gk-teks-msg" class="form-msg" role="status" aria-live="polite"></p>
+
+          <h3 style="margin-top:18px;">Impor Data Grafik</h3>
+          <p class="sub">
+            Tempel data di kotak ini (satu baris per titik data) atau unggah file CSV/teks.
+            Format tiap baris: <code>label;nilai;keterangan</code> - contoh:
+            <code>2025;120;data historis</code> (keterangan opsional).
+          </p>
+          <div class="field">
+            <textarea id="gk-impor-teks" rows="4" placeholder="2025;120\n2026;150;klien layanan individu"></textarea>
+          </div>
+          <div class="filter-grid">
+            <div class="field">
+              <label for="gk-impor-file">Atau unggah file (CSV/TXT)</label>
+              <input type="file" id="gk-impor-file" accept=".csv,.txt,text/csv,text/plain">
+            </div>
+            <div class="field">
+              <label for="gk-mode">Mode impor</label>
+              <select id="gk-mode">
+                <option value="tambah">Tambah ke data yang ada</option>
+                <option value="ganti">Ganti seluruh data manual</option>
+              </select>
+            </div>
+            <div class="field"><button class="btn small" id="gk-impor" style="width:100%;">Impor Data</button></div>
+          </div>
+          <p id="gk-impor-msg" class="form-msg" role="status" aria-live="polite"></p>
 
           <h3 style="margin-top:18px;">Titik Data</h3>
           <div class="filter-grid">
@@ -623,8 +678,9 @@
           <p id="grafik-empty" class="sub hidden" style="margin-top:12px;">Belum ada data grafik.</p>
         </div>
 
-        <!-- C: Berita -->
-        <div class="card kw-panel hidden" id="kw-berita">
+        <!-- C: Berita & Event (satu menu gabungan) -->
+        <div class="kw-panel hidden" id="kw-beritaevent">
+        <div class="card" id="kw-berita" style="margin-bottom:16px;">
           <h3 style="margin-top:0;">Berita &amp; Artikel</h3>
           <div class="filter-grid">
             <div class="field"><label for="b-judul">Judul berita</label><input type="text" id="b-judul" placeholder="mis. UPA BK Buka Layanan Chatbot"></div>
@@ -643,8 +699,7 @@
           <div id="berita-admin-list" class="mini-list" style="margin-top:12px;"></div>
         </div>
 
-        <!-- C: Event -->
-        <div class="card kw-panel hidden" id="kw-event">
+        <div class="card" id="kw-event">
           <h3 style="margin-top:0;">Event &amp; Kegiatan</h3>
           <div class="filter-grid">
             <div class="field"><label for="e-judul">Judul event</label><input type="text" id="e-judul" placeholder="mis. Seminar Kesehatan Mental"></div>
@@ -664,6 +719,7 @@
           </div>
           <p id="e-msg" class="form-msg" role="status" aria-live="polite"></p>
           <div id="event-admin-list" class="mini-list" style="margin-top:12px;"></div>
+        </div>
         </div>
 
         <!-- F+G: Identitas & Tampilan + Publikasi -->
@@ -769,48 +825,11 @@
         </div>
       </section>
 
-      <!-- ===================== 10. PENGATURAN SISTEM ===================== -->
-      <section class="menu-panel hidden" id="menu-sistem">
-        <h2 class="section">Pengaturan Sistem</h2>
-
-        <div class="card">
-          <h3 style="margin-top:0;">Ganti Kata Sandi Akun Saya</h3>
-          <div class="filter-grid">
-            <div class="field"><label for="sp-lama">Kata sandi lama</label><input type="password" id="sp-lama" autocomplete="current-password"></div>
-            <div class="field"><label for="sp-baru">Kata sandi baru (min. 8)</label><input type="password" id="sp-baru" autocomplete="new-password"></div>
-            <div class="field"><button class="btn small" id="sp-save" style="width:100%;">Simpan Sandi</button></div>
-          </div>
-          <p id="sp-msg" class="form-msg" role="status" aria-live="polite"></p>
-        </div>
-
-        <div class="card" style="margin-top:16px;" id="demo-card">
-          <h3 style="margin-top:0;">Data Demo <span class="hint">(untuk uji tampilan &amp; pelatihan)</span></h3>
-          <p class="sub">
-            Mengisi <strong>5 akun admin</strong>, <strong>10 konselor</strong>,
-            <strong>20 data konseling</strong>, <strong>6 berita</strong>, dan <strong>5 event</strong>
-            fiktif lengkap (skrining DASS-21, jadwal, laporan pelaksanaan, rekomendasi tindak
-            lanjut, contoh obrolan). Semua data fiktif ditandai <code>DEMO-</code> / <code>is_demo</code>
-            dan bisa dihapus utuh kapan saja.
-          </p>
-          <div class="actions-row">
-            <button class="btn small" id="demo-isi">Isi Data Demo</button>
-            <button class="btn ghost small" id="demo-hapus">Hapus Data Demo</button>
-          </div>
-          <p id="demo-msg" class="form-msg" role="status" aria-live="polite"></p>
-          <div id="demo-akun-box" class="hidden" style="margin-top:8px;">
-            <p class="sub" style="margin:0 0 6px;">Akun demo yang dibuat (sandi demo - jangan dipakai produksi):</p>
-            <div style="overflow-x:auto;">
-              <table class="data" id="demo-akun-table">
-                <thead><tr><th>Username</th><th>Nama</th><th>Role</th><th>Sandi demo</th></tr></thead>
-                <tbody id="demo-akun-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <div class="card" style="margin-top:16px;" id="audit-card">
-          <h3 style="margin-top:0;">Log Audit Aktivitas <span class="hint">(hanya Super Admin)</span></h3>
-          <p class="sub">Jejak aktivitas admin &amp; konselor tanpa isi data sensitif.</p>
+      <!-- ===================== 10. LOG AUDIT (Super Admin) ===================== -->
+      <section class="menu-panel hidden" id="menu-audit">
+        <h2 class="section">Log Audit Aktivitas</h2>
+        <p class="sub">Jejak aktivitas admin &amp; konselor tanpa isi data sensitif (hanya Super Admin).</p>
+        <div class="card" id="audit-card">
           <div style="overflow-x:auto;">
             <table class="data" id="audit-table">
               <thead><tr><th>Waktu</th><th>Aktor</th><th>Role</th><th>Aksi</th><th>Target</th><th>Detail</th></tr></thead>
@@ -832,11 +851,31 @@
     </div>
   </div>
 
+  <!-- ===================== Modal ganti sandi ===================== -->
+  <div class="modal-backdrop hidden" id="sp-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <button class="close-x" id="sp-close" aria-label="Tutup">&times;</button>
+      <h3 style="margin-top:0;">Ganti Kata Sandi Akun Saya</h3>
+      <div class="field">
+        <label for="sp-lama">Kata sandi lama</label>
+        <input type="password" id="sp-lama" autocomplete="current-password">
+      </div>
+      <div class="field">
+        <label for="sp-baru">Kata sandi baru (min. 8)</label>
+        <input type="password" id="sp-baru" autocomplete="new-password">
+      </div>
+      <p id="sp-msg" class="form-msg" role="status" aria-live="polite"></p>
+      <div class="actions-row">
+        <button class="btn" id="sp-save">Simpan Sandi</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== Modal penjadwalan ===================== -->
   <div class="modal-backdrop hidden" id="sched-backdrop">
     <div class="modal" role="dialog" aria-modal="true">
       <button class="close-x" id="sched-close" aria-label="Tutup">&times;</button>
-      <h3 style="margin-top:0;">Jadwalkan Sesi Konseling</h3>
+      <h3 style="margin-top:0;" id="sc-title">Jadwalkan Sesi Konseling</h3>
       <p class="sub" id="sc-kasus" style="margin-top:-6px;"></p>
       <div id="sc-urgensi"></div>
       <div class="field">
@@ -849,7 +888,7 @@
           <input type="date" id="sc-tanggal">
         </div>
         <div class="field">
-          <label for="sc-jam">Jam mulai (WIB)</label>
+          <label for="sc-jam">Jam mulai (WIB, 08.00-16.00)</label>
           <select id="sc-jam"></select>
         </div>
         <div class="field">
@@ -987,7 +1026,7 @@
   </footer>
 
   <script src="/static/js/common.js?v=3"></script>
-  <script src="/static/js/admin.js?v=10"></script>
-  <script src="/static/js/admin2.js?v=5"></script>
+  <script src="/static/js/admin.js?v=11"></script>
+  <script src="/static/js/admin2.js?v=6"></script>
 </body>
 </html>

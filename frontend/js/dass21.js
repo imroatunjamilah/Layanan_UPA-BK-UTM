@@ -11,9 +11,62 @@
   const stageDone = document.getElementById("stage-done");
   const errorBanner = document.getElementById("error-banner");
 
-  const reg = JSON.parse(sessionStorage.getItem("upa_reg") || "null");
+  function bacaSesi() {
+    for (const store of [sessionStorage, localStorage]) {
+      try {
+        const r = JSON.parse(store.getItem("upa_reg") || "null");
+        if (r && r.registration_id && r.chat_token) return r;
+      } catch (e) { /* lanjut */ }
+    }
+    return null;
+  }
+
+  function simpanSesi(sesi) {
+    try { sessionStorage.setItem("upa_reg", JSON.stringify(sesi)); } catch (e) { /* abaikan */ }
+    try { localStorage.setItem("upa_reg", JSON.stringify(sesi)); } catch (e) { /* abaikan */ }
+  }
+
+  const reg = bacaSesi();
   if (!reg) {
     needRegister.classList.remove("hidden");
+    // Pemulihan sesi: lanjut tanpa mendaftar ulang (NIM/NIP/identitas + WhatsApp).
+    const resumeForm = document.getElementById("resume-form");
+    const resumeMsg = document.getElementById("resume-msg");
+    resumeForm.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const ident = document.getElementById("resume-ident").value.trim();
+      const wa = document.getElementById("resume-wa").value.trim();
+      if (!ident || !wa) {
+        resumeMsg.textContent = "Isi identitas dan nomor WhatsApp yang dipakai saat mendaftar.";
+        resumeMsg.className = "form-msg show error";
+        return;
+      }
+      resumeMsg.textContent = "Mencari sesi Anda...";
+      resumeMsg.className = "form-msg show info";
+      try {
+        const res = await fetch("/api/registrations/resume", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identitas: ident, whatsapp: wa }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          resumeMsg.textContent = typeof data.detail === "string"
+            ? data.detail : "Sesi tidak ditemukan.";
+          resumeMsg.className = "form-msg show error";
+          return;
+        }
+        simpanSesi({
+          registration_id: data.registration_id,
+          chat_token: data.chat_token,
+          nama: data.nama,
+        });
+        location.href = data.langkah_selanjutnya || "/dass21.html";
+      } catch (err) {
+        resumeMsg.textContent = "Tidak dapat terhubung ke server. Coba lagi.";
+        resumeMsg.className = "form-msg show error";
+      }
+    });
     return;
   }
   quizWrapper.classList.remove("hidden");

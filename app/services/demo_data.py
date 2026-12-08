@@ -171,7 +171,7 @@ DEMO_BERITA = [
      -7),
     ("Peringatan Bulan Kesehatan Jiwa: Cek Kondisi Anda Sekarang",
      "Dalam rangka bulan kesehatan jiwa, UPA BK mengajak civitas akademika melakukan "
-     "pemeriksaan kondisi psikologis melalui skrining DASS-21 yang tersedia di situs "
+     "pemeriksaan kondisi psikologis melalui skrining kesehatan mental yang tersedia di situs "
      "ini. Hasil skrining bersifat rahasia dan hanya ditinjau petugas berwenang. "
      "(Berita demo)",
      -2),

@@ -508,7 +508,9 @@ class StrukturOrganisasi(Base):
     """Anggota struktur kepengurusan UPA BK yang tampil di beranda.
 
     Dikelola dari dashboard admin (Konten Website -> Kepengurusan):
-    - urutan menentukan tata letak (urutan kartu) di halaman publik;
+    - level menentukan tingkat bertingkat (1 = pimpinan tertinggi, dst.)
+      sehingga beranda menampilkan struktur bertingkat atas ke bawah;
+    - urutan menentukan tata letak (urutan kartu) di dalam satu tingkat;
     - aktif=False menyembunyikan anggota tanpa menghapus data;
     - foto opsional mengacu MediaAsset (byte gambar di database).
     """
@@ -519,6 +521,7 @@ class StrukturOrganisasi(Base):
     nama = Column(String(120), nullable=False)
     jabatan = Column(String(120), nullable=False)
     unit = Column(String(120), nullable=True)  # bidang/unit (opsional)
+    level = Column(Integer, nullable=False, default=1, index=True)  # 1 = paling atas
     foto_media_id = Column(Integer, ForeignKey("media_assets.id"), nullable=True)
     urutan = Column(Integer, nullable=False, default=0, index=True)
     aktif = Column(Boolean, nullable=False, default=True)

@@ -37,7 +37,7 @@ def _get_verified_registration(db: Session, registration_id: int, chat_token: st
         raise HTTPException(403, "Token akses tidak valid untuk pendaftaran ini.")
     if not reg.dass21:
         raise HTTPException(
-            403, "Silakan selesaikan skrining DASS-21 terlebih dahulu di halaman skrining."
+            403, "Silakan selesaikan skrining kesehatan mental terlebih dahulu di halaman skrining."
         )
     return reg
 

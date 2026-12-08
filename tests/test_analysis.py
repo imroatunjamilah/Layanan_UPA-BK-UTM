@@ -57,8 +57,9 @@ def test_analysis_with_full_data(client, admin_headers, sample_registration):
     assert a["tingkat_perhatian"] in ("rendah", "sedang", "tinggi")
     assert isinstance(a["tema"], list) and a["tema"]
     assert isinstance(a["saran_tindak_lanjut"], list) and a["saran_tindak_lanjut"]
-    # DASS-21 dari sample_registration harus dikaitkan
-    assert "DASS-21" in a["kaitan_dass21"]
+    # Hasil skrining dari sample_registration harus dikaitkan (istilah instrumen
+    # tidak dipaparkan ke pengguna - lihat kebijakan penamaan)
+    assert "skrining" in a["kaitan_dass21"]
     # tema dari kata kunci obrolan/keluhan
     assert any("cemas" in t.lower() or "akademik" in t.lower() for t in a["tema"])
 

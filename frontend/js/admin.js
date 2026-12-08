@@ -51,6 +51,7 @@
     monthAnchor: null,
     schedView: "minggu",
     schedRegId: null,
+    schedEditId: null,
     remindData: null,
     antreanKategori: "reguler",
     notifiedSesi: new Set(),
@@ -83,27 +84,19 @@
     el.className = "form-msg show " + (type === "err" ? "error" : type || "info");
   }
 
-  // ---------- RBAC tampilan menu (hub 8 tombol) ----------
+  // ---------- RBAC tampilan menu (hub 6 tombol) ----------
   function applyRoleMenus() {
     const sembunyikanHub = (keys) => keys.forEach((k) => {
       const b = document.querySelector(`.hub-card[data-hub="${k}"]`);
       if (b) b.classList.add("hidden");
     });
-    const sembunyikanKartu = (id) => {
-      const el = document.getElementById(id);
-      if (el) el.classList.add("hidden");
-    };
     if (state.role === "pengelola_konten") {
-      sembunyikanHub(["dashboard", "antrean", "pengguna", "laporan", "tindaklanjut", "statistik"]);
-      sembunyikanKartu("audit-card");
-      sembunyikanKartu("demo-card");
+      sembunyikanHub(["dashboard", "antrean", "pengguna", "laporan", "statistik"]);
     }
     if (state.role === "admin_layanan") {
-      // boleh semua kecuali manajemen admin; audit log & demo khusus super admin
+      // boleh semua kecuali manajemen admin; log audit khusus super admin
       const tab = document.querySelector('#tabs-pengguna [data-gtab="admin"]');
       if (tab) tab.classList.add("hidden");
-      sembunyikanKartu("audit-card");
-      sembunyikanKartu("demo-card");
     }
     // Elemen generik berpenanda data-role hanya untuk role tertentu
     document.querySelectorAll("[data-role]").forEach((el) => {
@@ -119,21 +112,19 @@
   const GROUPS = {
     dashboard: ["dashboard"],
     antrean: ["antrean"],
-    pengguna: ["pengguna", "konselor", "admin"],
-    laporan: ["laporan"],
-    tindaklanjut: ["tindaklanjut"],
+    pengguna: ["pengguna", "konselor", "admin", "audit"],
+    laporan: ["laporan", "tindaklanjut"],
     statistik: ["statistik", "ekspor"],
     beranda: ["beranda"],
-    sistem: ["sistem"],
   };
   const MENU_GROUP = {
     dashboard: "dashboard", antrean: "antrean",
-    pengguna: "pengguna", konselor: "pengguna", admin: "pengguna",
-    laporan: "laporan", tindaklanjut: "tindaklanjut",
+    pengguna: "pengguna", konselor: "pengguna", admin: "pengguna", audit: "pengguna",
+    laporan: "laporan", tindaklanjut: "laporan",
     statistik: "statistik", ekspor: "statistik",
-    beranda: "beranda", sistem: "sistem",
+    beranda: "beranda",
   };
-  const TERLARANG_PENGELOLA = new Set(["dashboard", "antrean", "pengguna", "konselor", "admin", "laporan", "tindaklanjut", "statistik", "ekspor"]);
+  const TERLARANG_PENGELOLA = new Set(["dashboard", "antrean", "pengguna", "konselor", "admin", "audit", "laporan", "tindaklanjut", "statistik", "ekspor"]);
 
   function menuAwal() {
     return state.role === "pengelola_konten" ? "beranda" : "hub";
@@ -290,30 +281,22 @@
             </div>
           </div>
           <div class="q-act">
-            <button class="btn small" data-sched="${it.registration_id}">Jadwalkan</button>
-            <button class="btn ghost small" data-open="${it.registration_id}">Detail</button>
-            <button class="btn ghost small" data-prio="${it.registration_id}">Prioritas</button>
-            <button class="btn ghost small" data-tl="${it.registration_id}">Ke tindak lanjut</button>
+            <button class="btn small" data-open="${it.registration_id}">Tinjau &amp; Atur</button>
           </div>
         </div>`).join("");
       document.getElementById("antrean-empty").classList.toggle("hidden", items.length > 0);
 
-      list.querySelectorAll("button[data-sched]").forEach((b) =>
-        b.addEventListener("click", () => openSchedModal(Number(b.dataset.sched))));
       list.querySelectorAll("button[data-open]").forEach((b) =>
         b.addEventListener("click", () => openDetail(Number(b.dataset.open))));
-      list.querySelectorAll("button[data-prio]").forEach((b) =>
-        b.addEventListener("click", () => ubahPrioritas(Number(b.dataset.prio))));
-      list.querySelectorAll("button[data-tl]").forEach((b) =>
-        b.addEventListener("click", () => pindahTindakLanjut(Number(b.dataset.tl))));
     } catch (e) { /* api() */ }
   }
 
-  async function ubahPrioritas(rid) {
-    const val = prompt("Prioritas manual (darurat / tinggi / normal / kosongkan = otomatis):", "");
-    if (val === null) return;
-    const p = val.trim().toLowerCase();
-    if (p && !["darurat", "tinggi", "normal"].includes(p)) { alert("Nilai: darurat / tinggi / normal."); return; }
+  async function ubahPrioritas(rid, nilai) {
+    const p = (nilai || "").trim().toLowerCase();
+    if (p && !["darurat", "tinggi", "normal"].includes(p)) {
+      alert("Nilai prioritas: darurat / tinggi / normal / kosongkan = otomatis.");
+      return;
+    }
     try {
       await upa.api(`/api/admin/registrations/${rid}/prioritas`, {
         method: "PATCH", body: JSON.stringify({ prioritas: p || null }),
@@ -322,11 +305,10 @@
     } catch (e) { alert("Gagal: " + e.message); }
   }
 
-  async function pindahTindakLanjut(rid) {
-    const catatan = prompt("Catatan tindak lanjut (opsional):", "") || null;
+  async function pindahTindakLanjut(rid, catatan) {
     try {
       await upa.api(`/api/admin/registrations/${rid}/tindak-lanjut`, {
-        method: "POST", body: JSON.stringify({ catatan }),
+        method: "POST", body: JSON.stringify({ catatan: catatan || null }),
       });
       loadAntrean();
     } catch (e) { alert("Gagal: " + e.message); }
@@ -597,7 +579,8 @@
   // ============================================================
   (function fillJamOptions() {
     const sel = document.getElementById("sc-jam");
-    for (let m = 7 * 60; m <= 20 * 60; m += 30) {
+    // Rentang jam layanan/presensi: 08.00-16.00 WIB.
+    for (let m = 8 * 60; m <= 16 * 60; m += 30) {
       const o = document.createElement("option");
       o.value = o.textContent =
         String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
@@ -605,13 +588,19 @@
     }
   })();
 
-  async function openSchedModal(regId) {
+  async function openSchedModal(regId, jadwal) {
+    // jadwal (opsional) = objek sesi terkonfirmasi dari detail kasus untuk
+    // penjadwalan ulang; tanpa jadwal berarti membuat sesi baru.
     state.schedRegId = regId;
+    state.schedEditId = jadwal ? jadwal.id : null;
     const msg = document.getElementById("sc-msg");
     msg.textContent = ""; msg.className = "form-msg";
     let kasus = {};
     try { kasus = await upa.api("/api/admin/registrations/" + regId); } catch (e) { /* konteks minim */ }
 
+    document.getElementById("sc-title").textContent = jadwal
+      ? "Jadwalkan Ulang Sesi Konseling"
+      : "Jadwalkan Sesi Konseling";
     document.getElementById("sc-kasus").textContent =
       `Kasus: ${kasus.nama || ""} (${kasus.nim || "-"}) - ${kasus.jenis_layanan || ""}`;
     const pr = kasus.prioritas_penjadwalan;
@@ -621,19 +610,25 @@
         : "";
 
     const sel = document.getElementById("sc-petugas");
-    const assigned = kasus.followup && kasus.followup.petugas ? kasus.followup.petugas.id : "";
+    const assigned = jadwal && jadwal.petugas
+      ? jadwal.petugas.id
+      : (kasus.followup && kasus.followup.petugas ? kasus.followup.petugas.id : "");
     sel.innerHTML = '<option value="">- Pilih konselor -</option>' +
-      state.petugasList.filter((p) => p.aktif).map((p) =>
+      state.petugasList.filter((p) => p.aktif || (jadwal && jadwal.petugas && p.id === jadwal.petugas.id)).map((p) =>
         `<option value="${p.id}">${esc(p.nama)} (${esc(p.peran)})</option>`).join("");
     sel.value = String(assigned);
     if (sel.value !== String(assigned)) sel.value = "";
 
-    document.getElementById("sc-tanggal").value = wibTodayISO();
-    document.getElementById("sc-jam").value = "09:00";
-    document.getElementById("sc-durasi").value = "60";
-    document.getElementById("sc-metode").value = "Tatap Muka";
-    document.getElementById("sc-lokasi").value = "";
-    document.getElementById("sc-catatan").value = "";
+    document.getElementById("sc-tanggal").value = jadwal ? jadwal.tanggal : wibTodayISO();
+    document.getElementById("sc-jam").value = jadwal ? jadwal.jam_mulai : "09:00";
+    if (document.getElementById("sc-jam").value !== (jadwal ? jadwal.jam_mulai : "09:00")) {
+      document.getElementById("sc-jam").value = "09:00";
+    }
+    document.getElementById("sc-durasi").value = String(jadwal ? (jadwal.durasi_menit || 60) : 60);
+    document.getElementById("sc-metode").value = jadwal ? (jadwal.metode || "Tatap Muka") : "Tatap Muka";
+    document.getElementById("sc-lokasi").value = jadwal ? (jadwal.lokasi || "") : "";
+    document.getElementById("sc-catatan").value = jadwal ? (jadwal.catatan || "") : "";
+    document.getElementById("sc-save").textContent = jadwal ? "Simpan perubahan jadwal" : "Simpan jadwal";
     document.getElementById("sched-backdrop").classList.remove("hidden");
   }
   window.UPA_A.openSchedModal = openSchedModal;
@@ -652,7 +647,6 @@
     if (!petugasId) { setMsg(msg, "Pilih dulu konselor penanggung jawab.", "err"); return; }
     if (!tanggal) { setMsg(msg, "Pilih tanggal sesi.", "err"); return; }
     const body = {
-      registration_id: state.schedRegId,
       petugas_id: Number(petugasId),
       tanggal,
       jam_mulai: document.getElementById("sc-jam").value,
@@ -663,8 +657,18 @@
     };
     setMsg(msg, "Menyimpan jadwal...", "info");
     try {
-      await upa.api("/api/admin/schedule", { method: "POST", body: JSON.stringify(body) });
-      setMsg(msg, "Jadwal tersimpan dan tampil pada kalender.", "ok");
+      if (state.schedEditId) {
+        // Penjadwalan ulang: ubah sesi yang ada (bentrok tetap diperiksa server).
+        await upa.api(`/api/admin/schedule/${state.schedEditId}`, {
+          method: "PATCH", body: JSON.stringify(body),
+        }, null);
+        setMsg(msg, "Jadwal berhasil diubah (jadwalkan ulang).", "ok");
+      } else {
+        await upa.api("/api/admin/schedule", {
+          method: "POST", body: JSON.stringify({ ...body, registration_id: state.schedRegId }),
+        });
+        setMsg(msg, "Jadwal tersimpan dan tampil pada kalender.", "ok");
+      }
       refreshAll();
       setTimeout(() => document.getElementById("sched-backdrop").classList.add("hidden"), 800);
     } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
@@ -827,16 +831,22 @@
     bindAssignForm(d);
     bindAnalysisForm(d);
     bindScheduleSection(d);
+    bindPrioTl(d);
     document.getElementById("detail-backdrop").classList.remove("hidden");
   }
   window.UPA_A.openDetail = openDetail;
 
   function renderDetail(d) {
-    const dass = d.dass21 ? renderDass(d.dass21) : `<p class="sub">Belum mengisi skrining DASS-21.</p>`;
+    const dass = d.dass21 ? renderDass(d.dass21) : `<p class="sub">Belum mengisi skrining.</p>`;
     const conv = d.conversations.length
       ? d.conversations.map(renderConversation).join("")
       : `<p class="sub">Belum ada percakapan.</p>`;
     const f = d.followup;
+    const jadwalAktif = (d.jadwal || []).find((j) => j.status === "terjadwal" || j.status === "ditunda");
+    const pdfBtn = d.laporan_terakhir
+      ? `<button class="btn ghost small" id="dj-pdf" data-report="${d.laporan_terakhir.id}">
+           Unduh PDF laporan (${esc(d.laporan_terakhir.nomor)})</button>`
+      : "";
     return `
       <div class="kv-grid">
         <div><span class="k">Kontak (WhatsApp):</span> ${esc(d.kontak)}</div>
@@ -848,23 +858,39 @@
         <div><span class="k">Persetujuan data:</span> ${esc(d.consent_status)}</div>
       </div>
 
+      <!-- Ringkasan status (satu tempat, tanpa tombol bertabrakan) -->
+      <div class="detail-section">
+        <h4>Ringkasan status</h4>
+        <div class="kv-grid">
+          <div><span class="k">Status pendaftaran:</span> ${upa.badgeStatus(f.status, f.status_label)}</div>
+          <div><span class="k">Konselor penangani:</span> ${f.petugas ? `<strong>${esc(f.petugas.nama)}</strong> <em>(${esc(f.petugas.peran)})</em>` : "-"}</div>
+          <div><span class="k">Jadwal konseling:</span> ${jadwalAktif
+            ? `${esc(jadwalAktif.tanggal)} ${esc(jadwalAktif.jam_mulai)} WIB (${esc(jadwalAktif.status_label || jadwalAktif.status)})`
+            : "Belum ada"}</div>
+          <div><span class="k">Laporan konselor:</span> ${d.laporan_terakhir
+            ? `${esc(d.laporan_terakhir.nomor)} <em>(${esc(d.laporan_terakhir.status)})</em>`
+            : "Belum ada"}</div>
+        </div>
+        ${pdfBtn ? `<div style="margin-top:8px;">${pdfBtn}</div>` : ""}
+      </div>
+
       <div class="detail-section">
         <h4>Keluhan pengguna</h4>
         ${d.keluhan ? `<p style="white-space:pre-wrap;">${esc(d.keluhan)}</p>` : `<p class="sub">Tidak diisi.</p>`}
       </div>
 
-      <div class="detail-section"><h4>Skrining DASS-21</h4>${dass}</div>
+      <div class="detail-section"><h4>Hasil skrining</h4>${dass}</div>
 
       <div class="detail-section"><h4>Obrolan</h4>${conv}</div>
 
       <div class="detail-section">
         <h4>Jadwal konseling terkonfirmasi</h4>
         ${renderJadwalList(d)}
-        <button class="btn small" id="dj-add" style="margin-top:8px;">+ Tambah jadwal sesi</button>
+        <button class="btn small" id="dj-add" style="margin-top:8px;">+ Jadwalkan sesi baru</button>
       </div>
 
       <div class="detail-section">
-        <h4>Analisis AI Terpadu (keluhan + DASS-21 + obrolan)</h4>
+        <h4>Analisis AI Terpadu (keluhan + skrining + obrolan)</h4>
         <p class="sub" style="margin-bottom:10px;">Bukan diagnosis - keputusan tetap milik petugas.</p>
         <div id="ai-analysis-body"><p class="sub">Klik tombol di bawah untuk membuat analisis.</p></div>
         <button class="btn small" id="ai-analyze">Buat analisis AI</button>
@@ -872,7 +898,7 @@
       </div>
 
       <div class="detail-section">
-        <h4>Tindak lanjut</h4>
+        <h4>Penugasan &amp; tindak lanjut</h4>
         <div class="kv-grid" style="margin-bottom:12px;">
           <div><span class="k">Status:</span> ${upa.badgeStatus(f.status, f.status_label)}</div>
           <div><span class="k">Konselor penangani:</span> ${f.petugas ? `<strong>${esc(f.petugas.nama)}</strong> <em>(${esc(f.petugas.peran)})</em>` : "-"}</div>
@@ -900,9 +926,50 @@
         </div>
         <button class="btn small" id="fu-save">Simpan tindak lanjut</button>
         <p id="fu-msg" class="form-msg" role="status" aria-live="polite"></p>
+
+        <div class="field" style="margin-top:16px;padding-top:12px;border-top:1px dashed var(--primary-soft);">
+          <label for="fu-prio">Prioritas penjadwalan (manual)</label>
+          <select id="fu-prio">
+            <option value="">Otomatis (mengikuti risiko)</option>
+            <option value="darurat" ${f.prioritas_override === "darurat" ? "selected" : ""}>Darurat</option>
+            <option value="tinggi" ${f.prioritas_override === "tinggi" ? "selected" : ""}>Tinggi</option>
+            <option value="normal" ${f.prioritas_override === "normal" ? "selected" : ""}>Normal</option>
+          </select>
+        </div>
+        <div class="actions-row">
+          <button class="btn ghost small" id="fu-prio-save">Simpan prioritas</button>
+          <button class="btn ghost small" id="fu-ke-tl">Pindahkan ke antrean tindak lanjut</button>
+        </div>
       </div>
 
       <p class="note-disclaimer" style="margin-top:14px;">${esc(d.meta_akses)}</p>`;
+  }
+
+  function bindPrioTl(d) {
+    const prioBtn = document.getElementById("fu-prio-save");
+    if (prioBtn) prioBtn.addEventListener("click", async () => {
+      prioBtn.disabled = true;
+      try {
+        await ubahPrioritas(d.id, document.getElementById("fu-prio").value);
+        await openDetail(d.id);
+      } finally { prioBtn.disabled = false; }
+    });
+    const tlBtn = document.getElementById("fu-ke-tl");
+    if (tlBtn) tlBtn.addEventListener("click", async () => {
+      if (!confirm("Pindahkan kasus ini ke antrean tindak lanjut (status 'Membutuhkan Tindak Lanjut')?")) return;
+      tlBtn.disabled = true;
+      try {
+        await pindahTindakLanjut(d.id, document.getElementById("fu-catatan").value.trim() || null);
+        await openDetail(d.id);
+        refreshAll();
+      } finally { tlBtn.disabled = false; }
+    });
+    const pdfBtn = document.getElementById("dj-pdf");
+    if (pdfBtn) pdfBtn.addEventListener("click", () => {
+      const rid = Number(pdfBtn.dataset.report || 0);
+      if (rid && window.UPA_A.unduhPdfLaporan) window.UPA_A.unduhPdfLaporan(rid);
+      else alert("PDF laporan tersedia di menu Laporan & Tindak Lanjut.");
+    });
   }
 
   function renderJadwalList(d) {
@@ -919,6 +986,7 @@
         </div>
         <div class="jadwal-act">
           ${j.status === "terjadwal" || j.status === "ditunda" ? `
+            <button class="btn small" data-js="ubah" data-id="${j.id}">Jadwalkan ulang</button>
             <button class="btn ghost small" data-js="remind" data-id="${j.id}">Kirim WA pengingat</button>
             <button class="btn ghost small" data-js="selesai" data-id="${j.id}">Tandai selesai</button>
             <button class="btn ghost small" data-js="batal" data-id="${j.id}">Batalkan</button>
@@ -936,6 +1004,10 @@
         ev.stopPropagation();
         const id = Number(btn.dataset.id);
         const act = btn.dataset.js;
+        if (act === "ubah") {
+          const j = (d.jadwal || []).find((x) => x.id === id);
+          if (j) { openSchedModal(d.id, j); return; }
+        }
         try {
           if (act === "remind") {
             const data = await upa.api(`/api/admin/schedule/${id}/remind`, {
@@ -1033,7 +1105,7 @@
       <p style="margin:0 0 8px;white-space:pre-wrap;">${esc(String(a.ringkasan || "-"))}</p>
       ${tema ? `<div style="margin-bottom:8px;">${tema}</div>` : ""}
       <div class="detail-section" style="margin:8px 0 10px;">
-        <strong style="font-size:0.92rem;">Kaitan dengan DASS-21:</strong>
+        <strong style="font-size:0.92rem;">Kaitan dengan hasil skrining:</strong>
         <p style="margin:4px 0 0;white-space:pre-wrap;">${esc(String(a.kaitan_dass21 || "-"))}</p>
       </div>
       ${saran ? `<strong style="font-size:0.92rem;">Saran tindak lanjut:</strong><ol style="margin:4px 0 10px;padding-left:20px;">${saran}</ol>` : ""}

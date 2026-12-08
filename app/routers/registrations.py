@@ -8,9 +8,11 @@ Revisi v2 (spesifikasi pengembangan):
   tidak "putus".
 """
 import logging
+import time
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -54,6 +56,11 @@ def get_options():
         "waktu": options.WAKTU,
         "status_pengguna": options.STATUS_PENGGUNA,
         "jenis_kelamin": options.JENIS_KELAMIN,
+        "fakultas": options.FAKULTAS_OPSI,
+        "jam_layanan": {
+            "awal": options.JAM_LAYANAN_AWAL,
+            "akhir": options.JAM_LAYANAN_AKHIR,
+        },
     }
 
 
@@ -178,4 +185,86 @@ def create_registration(payload: RegistrationCreate, db: Session = Depends(get_d
         ),
         "langkah_selanjutnya": "/dass21.html",
         "created_at": iso_utc(reg.created_at),
+    }
+
+
+# ---------------------------------------------------------------- lanjutkan sesi
+class ResumeCreate(BaseModel):
+    """Pemulihan sesi pengguna: identitas (NIM/NIP/identitas umum) + WhatsApp."""
+
+    identitas: str = Field(min_length=1, max_length=30)
+    whatsapp: str = Field(min_length=8, max_length=30)
+
+
+# Pembatas sederhana (in-memory, per proses): cegah pencobaan nomor/identitas
+# secara massal lewat endpoint pemulihan sesi.
+_resume_attempts: dict[str, list[float]] = {}
+_RESUME_MAX = 8
+_RESUME_WINDOW = 900.0  # detik
+
+
+def _resume_throttle(kunci: str) -> None:
+    now = time.time()
+    percobaan = [t for t in _resume_attempts.get(kunci, []) if now - t < _RESUME_WINDOW]
+    if len(percobaan) >= _RESUME_MAX:
+        raise HTTPException(
+            429, "Terlalu banyak percobaan. Coba lagi dalam 15 menit atau isi formulir pendaftaran baru."
+        )
+    percobaan.append(now)
+    _resume_attempts[kunci] = percobaan
+
+
+@router.post("/resume")
+def resume_registration(payload: ResumeCreate, db: Session = Depends(get_db)):
+    """Lanjutkan sesi tanpa mendaftar ulang.
+
+    Untuk pengguna yang sudah pernah mendaftar tetapi kehilangan halaman
+    skrining/obrolan (mis. tab tertutup). Mencocokkan NIM/NIP/identitas +
+    nomor WhatsApp yang terdaftar; bila cocok, kembalikan kunci akses
+    (chat_token) milik pengguna tersebut. Pesan gagal sengaja umum agar
+    tidak bisa dipakai mengintip data orang lain.
+    """
+    ident = payload.identitas.strip()
+    _resume_throttle(f"{ident.lower()}|{payload.whatsapp.strip()}")
+
+    wa = wa_service.normalize_wa(payload.whatsapp)
+    if not wa:
+        raise HTTPException(422, "Nomor WhatsApp tidak valid. Contoh: 08123456789.")
+
+    reg = (
+        db.query(Registration)
+        .filter(
+            or_(
+                func.lower(Registration.nim) == ident.lower(),
+                func.lower(Registration.nip) == ident.lower(),
+                func.lower(Registration.identitas_lain) == ident.lower(),
+            )
+        )
+        .order_by(Registration.id.desc())
+        .all()
+    )
+    cocok = None
+    for r in reg:  # pendaftaran terbaru dulu
+        if wa_service.normalize_wa(r.no_whatsapp) == wa or wa_service.normalize_wa(r.kontak) == wa:
+            cocok = r
+            break
+    if cocok is None:
+        raise HTTPException(
+            404,
+            "Data pendaftaran tidak ditemukan. Periksa kembali NIM/NIP/identitas dan "
+            "nomor WhatsApp yang dipakai saat mendaftar, atau isi formulir pendaftaran baru.",
+        )
+
+    sudah = cocok.dass21 is not None
+    return {
+        "registration_id": cocok.id,
+        "chat_token": make_chat_token(cocok.id),
+        "nama": cocok.nama,
+        "sudah_skrining": sudah,
+        "pesan": (
+            "Sesi ditemukan. Skrining Anda sudah pernah diisi - lanjutkan ke ruang obrolan."
+            if sudah
+            else "Sesi ditemukan. Silakan lanjutkan skrining kesehatan mental Anda."
+        ),
+        "langkah_selanjutnya": "/chatbot.html" if sudah else "/dass21.html",
     }

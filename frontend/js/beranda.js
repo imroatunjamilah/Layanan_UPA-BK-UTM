@@ -59,31 +59,48 @@
         p.persyaratan_layanan ? "Persyaratan: " + p.persyaratan_layanan : "";
     }
 
-    // Struktur kepengurusan (aktif saja, terurut dari server)
+    // Struktur kepengurusan bertingkat (atas ke bawah, tersambung garis + panah)
     if (tampil.struktur !== false && data.struktur && data.struktur.length) {
       document.getElementById("sec-struktur").classList.remove("hidden");
       if (p.judul_struktur) document.getElementById("judul-struktur").textContent = p.judul_struktur;
       document.getElementById("deskripsi-struktur").textContent = p.deskripsi_struktur || "";
-      const grid = document.getElementById("struktur-grid");
-      grid.innerHTML = data.struktur.map((s) => {
+      const tree = document.getElementById("struktur-tree");
+      const perLevel = new Map();
+      (data.struktur || []).forEach((s) => {
+        const lv = Math.max(1, Number(s.level || 1));
+        if (!perLevel.has(lv)) perLevel.set(lv, []);
+        perLevel.get(lv).push(s);
+      });
+      const nodeHtml = (s) => {
         const foto = s.foto_media_id
           ? `<img class="struktur-foto" src="/api/media/${encodeURIComponent(s.foto_media_id)}" alt="Foto ${esc(s.nama)}">`
           : `<div class="struktur-foto struktur-foto-kosong">${esc((s.nama || "?").charAt(0).toUpperCase())}</div>`;
-        return `<div class="card step-card struktur-card">${foto}
+        return `<div class="org-node">${foto}
           <h3>${esc(s.nama)}</h3>
           <p class="struktur-jabatan">${esc(s.jabatan)}</p>
           ${s.unit ? `<p class="sub">${esc(s.unit)}</p>` : ""}</div>`;
-      }).join("");
+      };
+      const levels = [...perLevel.keys()].sort((a, b) => a - b);
+      let html = "";
+      levels.forEach((lv, i) => {
+        if (i > 0) html += `<div class="org-connector" aria-hidden="true"></div>`;
+        const anggota = perLevel.get(lv);
+        const kelas = i === 0 ? " org-l1" : (anggota.length === 1 ? " org-solo" : "");
+        html += `<div class="org-level${kelas}">${anggota.map(nodeHtml).join("")}</div>`;
+      });
+      tree.innerHTML = html;
     }
 
-    // Grafik statistik (data per tahun/titik dikelola admin)
+    // Grafik statistik (data manual admin + data otomatis dari sistem)
     if (tampil.grafik !== false && data.grafik && data.grafik.items && data.grafik.items.length) {
       document.getElementById("sec-grafik").classList.remove("hidden");
       if (p.judul_grafik) document.getElementById("judul-grafik").textContent = p.judul_grafik;
       document.getElementById("deskripsi-grafik").textContent = p.deskripsi_grafik || "";
       const seri = data.grafik.items.map((g) => ({ label: g.label, jumlah: g.nilai }));
-      const jenis = data.grafik.jenis === "garis" ? "garis" : "bar";
-      const svg = jenis === "garis" ? upa.lineChart(seri) : upa.barChart(seri);
+      const jenis = data.grafik.jenis === "garis" ? "garis"
+        : data.grafik.jenis === "lingkaran" ? "lingkaran" : "bar";
+      const svg = jenis === "garis" ? upa.lineChart(seri)
+        : jenis === "lingkaran" ? upa.pieChart(seri) : upa.barChart(seri);
       const catatan = data.grafik.items.filter((g) => g.keterangan).map((g) =>
         `<div class="mini-item"><strong>${esc(g.label)}</strong> = ${g.nilai} - ${esc(g.keterangan)}</div>`).join("");
       document.getElementById("grafik-boks").innerHTML = svg +

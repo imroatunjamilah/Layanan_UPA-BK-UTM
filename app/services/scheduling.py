@@ -30,6 +30,10 @@ STATUS_AKTIF_JADWAL = ("terjadwal", "ditunda")
 STATUS_JADWAL = ("terjadwal", "selesai", "dibatalkan", "ditunda")
 METODE_JADWAL = ("Tatap Muka", "Online", "Lainnya")
 
+# Rentang jam layanan/presensi (WIB): sesi hanya boleh dijadwalkan 08.00-16.00.
+JAM_LAYANAN_AWAL = 8 * 60   # 08:00
+JAM_LAYANAN_AKHIR = 16 * 60  # 16:00
+
 HARI_INDONESIA = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
 
 NAMA_BULAN = [
@@ -69,6 +73,15 @@ def parse_hhmm(value: str) -> int:
 
 def menit_ke_hhmm(total_menit: int) -> str:
     return f"{total_menit // 60:02d}:{total_menit % 60:02d}"
+
+
+def jam_dalam_layanan(jam_mulai: str) -> bool:
+    """Benar bila jam mulai sesi berada dalam rentang layanan 08.00-16.00 WIB."""
+    try:
+        menit = parse_hhmm(jam_mulai)
+    except ValueError:
+        return False
+    return JAM_LAYANAN_AWAL <= menit <= JAM_LAYANAN_AKHIR
 
 
 def _interval(jadwal: Schedule) -> tuple[int, int]:
@@ -123,7 +136,7 @@ def hitung_urgensi(followup: Followup | None, dass: Dass21Response | None) -> tu
         return "darurat", "Eskalasi krisis - wajib ditangani dan dijadwalkan paling awal."
     kategori = kategori_terberat(dass)
     if kategori in ("Berat", "Sangat Berat"):
-        return "tinggi", f"Skrining DASS-21 kategori {kategori} - usulkan slot sebelum kasus normal."
+        return "tinggi", f"Hasil skrining kategori {kategori} - usulkan slot sebelum kasus normal."
     return "normal", "Menunggu penjadwalan sesi konseling."
 
 

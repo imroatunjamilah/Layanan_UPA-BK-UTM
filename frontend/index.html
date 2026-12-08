@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>UPA BK UTM - Layanan Konseling Mahasiswa</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=10">
+  <link rel="stylesheet" href="/static/css/style.css?v=11">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -19,7 +19,7 @@
       </a>
       <nav class="top-nav">
         <a href="/registrasi.html">Pendaftaran</a>
-        <a href="/dass21.html">Skrining DASS-21</a>
+        <a href="/dass21.html">Skrining Kesehatan Mental</a>
         <a href="/chatbot.html">Ruang Obrolan</a>
         <a href="/admin-login.html">Petugas</a>
       </nav>
@@ -73,7 +73,7 @@
     <section id="sec-struktur" class="hidden">
       <h2 class="section" id="judul-struktur">Struktur Kepengurusan</h2>
       <p class="sub" id="deskripsi-struktur"></p>
-      <div class="grid-3" id="struktur-grid"></div>
+      <div class="card grafik-card" id="struktur-tree"></div>
     </section>
 
     <section id="sec-grafik" class="hidden">
@@ -105,7 +105,7 @@
         </div>
         <div class="card step-card">
           <div class="step-num">2</div>
-          <h3>Skrining DASS-21</h3>
+          <h3>Skrining Kesehatan Mental</h3>
           <p>Jawab 21 pernyataan singkat tentang kondisi Anda 7 hari terakhir. Hasilnya rahasia dan hanya ditinjau petugas berwenang.</p>
         </div>
         <div class="card step-card">
@@ -120,7 +120,7 @@
       <h2 class="section">Catatan penting</h2>
       <p>
         Asisten obrolan ini adalah alat dukungan awal dan <strong>bukan pengganti konseling
-        profesional</strong>. Skrining DASS-21 adalah alat skrining, bukan diagnosis.
+        profesional</strong>. Skrining kesehatan mental adalah alat skrining, bukan diagnosis.
         Hasil skrining tidak ditampilkan kepada mahasiswa dan hanya ditinjau oleh petugas
         UPA BK untuk membantu penentuan tindak lanjut.
       </p>
@@ -141,7 +141,7 @@
   <footer class="site-footer">
     <div class="inner">
       <div id="footer-nama">UPA BK UTM - Layanan Konseling Mahasiswa</div>
-      <div><a href="/konselor-login.html">Masuk Konselor</a></div>
+      <div class="sub">Layanan konseling - Setiap hari pukul 08.00-16.00 WIB</div>
     </div>
   </footer>
 
@@ -149,6 +149,6 @@
 
   <script src="/static/js/common.js?v=3"></script>
   <script src="/static/js/lumi.js?v=2"></script>
-  <script src="/static/js/beranda.js?v=4"></script>
+  <script src="/static/js/beranda.js?v=5"></script>
 </body>
 </html>

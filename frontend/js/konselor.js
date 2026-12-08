@@ -196,7 +196,7 @@
       </div>
       <div class="detail-section"><h4>Keluhan</h4>
         ${d.keluhan ? `<p style="white-space:pre-wrap;">${esc(d.keluhan)}</p>` : '<p class="sub">Tidak diisi.</p>'}</div>
-      <div class="detail-section"><h4>Skrining DASS-21</h4>${dass}</div>
+      <div class="detail-section"><h4>Hasil Skrining</h4>${dass}</div>
       <div class="detail-section"><h4>Jadwal sesi</h4>
         ${d.jadwal.length ? d.jadwal.map((j) => `
           <div class="mini-item">${esc(j.tanggal)} ${esc(j.jam_mulai)} WIB - ${esc(j.metode)}${j.lokasi ? " - " + esc(j.lokasi) : ""} - ${esc(j.status)}</div>`).join("")

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ruang Obrolan - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=10">
+  <link rel="stylesheet" href="/static/css/style.css?v=11">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -23,11 +23,29 @@
       <div id="need-register" class="card hidden">
         <div class="banner warn">
           <strong>Ruang obrolan membutuhkan pendaftaran &amp; skrining.</strong>
-          Silakan selesaikan pendaftaran dan skrining DASS-21 terlebih dahulu.
+          Silakan selesaikan pendaftaran dan skrining kesehatan mental terlebih dahulu.
         </div>
         <div class="actions-row">
           <a class="btn" href="/registrasi.html">Daftar Layanan</a>
           <a class="btn ghost" href="/dass21.html">Isi Skrining</a>
+        </div>
+        <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--primary-soft);">
+          <h3 style="margin:0 0 6px;font-size:1rem;">Sudah pernah mendaftar?</h3>
+          <p class="sub" style="margin:0 0 10px;">Lanjutkan sesi Anda tanpa mendaftar ulang - masukkan identitas dan nomor WhatsApp yang dipakai saat mendaftar.</p>
+          <form id="resume-form">
+            <div class="field">
+              <label for="resume-ident">NIM / NIP / Identitas</label>
+              <input type="text" id="resume-ident" maxlength="30" placeholder="mis. 21011010123">
+            </div>
+            <div class="field">
+              <label for="resume-wa">Nomor WhatsApp saat mendaftar</label>
+              <input type="text" id="resume-wa" maxlength="30" placeholder="mis. 08123456789">
+            </div>
+            <div class="actions-row">
+              <button class="btn" type="submit" id="resume-btn">Lanjutkan Sesi Saya</button>
+            </div>
+            <p id="resume-msg" class="form-msg" role="status" aria-live="polite"></p>
+          </form>
         </div>
       </div>
 
@@ -67,6 +85,6 @@
     <div class="inner"><div>UPA BK UTM - Layanan Konseling Mahasiswa (prototipe pengembangan)</div></div>
   </footer>
 
-  <script src="/static/js/chatbot.js"></script>
+  <script src="/static/js/chatbot.js?v=2"></script>
 </body>
 </html>
