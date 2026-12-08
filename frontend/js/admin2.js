@@ -1395,4 +1395,5 @@
 
   // ---------- mulai router setelah semua loader terdaftar ----------
   A.startRouter();
+  loadWaStatus(); // isi status integrasi WhatsApp sejak halaman dibuka
 })();
