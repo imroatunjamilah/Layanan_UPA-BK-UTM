@@ -67,6 +67,35 @@ STATUS_ANTREAN_AKTIF = [
     "perlu_ditinjau_segera",
 ]
 
+# Kelompok tampilan antrean dashboard admin: papan kolom per tahap penanganan.
+# - belum_diatur : permintaan masuk yang belum ada jadwalnya.
+# - terjadwal    : sudah ada jadwal (menunggu/bertemu konselor).
+# - tindak_lanjut: kasus yang ditandai membutuhkan perhatian khusus.
+# - selesai / dibatalkan : riwayat penanganan.
+KELOMPOK_ANTREAN = {
+    "belum_diatur": ["menunggu_ditinjau", "menunggu_penjadwalan", "sedang_diproses"],
+    "terjadwal": ["dijadwalkan", "sedang_berlangsung"],
+    "tindak_lanjut": ["perlu_tindak_lanjut", "perlu_ditinjau_segera"],
+    "selesai": ["selesai"],
+    "dibatalkan": ["dibatalkan"],
+}
+KELOMPOK_LABELS = {
+    "belum_diatur": "Belum Diatur",
+    "terjadwal": "Terjadwal",
+    "tindak_lanjut": "Tindak Lanjut",
+    "selesai": "Selesai",
+    "dibatalkan": "Dibatalkan",
+}
+KELOMPOK_ANTREAN_KUNCI = tuple(KELOMPOK_ANTREAN.keys())
+
+
+def kelompok_dari_status(status: str) -> str:
+    """Petakan status kasus ke kelompok kolom antrean (fallback: belum_diatur)."""
+    for kel, daftar in KELOMPOK_ANTREAN.items():
+        if status in daftar:
+            return kel
+    return "belum_diatur"
+
 # Role yang dikenal sistem + label tampilan.
 ROLES = ("admin", "admin_layanan", "pengelola_konten", "konselor")
 ROLE_LABELS = {

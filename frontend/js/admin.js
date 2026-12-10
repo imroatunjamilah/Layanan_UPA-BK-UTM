@@ -53,7 +53,7 @@
     schedRegId: null,
     schedEditId: null,
     remindData: null,
-    antreanKategori: "reguler",
+    antreanRisiko: "semua",
     notifiedSesi: new Set(),
     loaders: {},     // menu -> fn
     editAdminId: null,
@@ -257,25 +257,39 @@
   refreshers.push(loadDashboard);
 
   // ============================================================
-  // 2. ANTREAN & PENJADWALAN (urgent / reguler)
+  // 2. ANTREAN & PENJADWALAN (papan kolom per kelompok status)
   // ============================================================
+  // Kelompok kolom = sama dengan backend (app/routers/deps.py KELOMPOK_ANTREAN).
+  const ANTRIAN_KELOMPOK = [
+    { key: "belum_diatur", label: "Belum Diatur", ket: "Belum ditinjau / dijadwalkan" },
+    { key: "terjadwal", label: "Terjadwal", ket: "Sudah ada jadwal sesi" },
+    { key: "tindak_lanjut", label: "Tindak Lanjut", ket: "Butuh perhatian khusus" },
+    { key: "selesai", label: "Selesai", ket: "Penanganan selesai" },
+    { key: "dibatalkan", label: "Dibatalkan", ket: "Kasus batal" },
+  ];
+
   async function loadAntrean() {
     try {
       const d = await upa.api("/api/admin/antrean?kategori=semua");
-      document.getElementById("q-badge-urgent").textContent = d.total_urgent;
-      document.getElementById("q-badge-reguler").textContent = d.total_reguler;
-      const items = d.items.filter((it) => state.antreanKategori === "semua"
-        || (state.antreanKategori === "urgent" ? it.tingkat_risiko === "berat" : it.tingkat_risiko !== "berat"));
-      const list = document.getElementById("antrean-list");
-      list.innerHTML = items.map((it) => `
+      const labels = Object.fromEntries(
+        (d.kelompok_opsi || []).map((k) => [k.value, k.label]));
+      const hitungKel = d.kelompok || {};
+
+      // Filter tingkat risiko (urgent / reguler / semua).
+      const risiko = state.antreanRisiko;
+      const items = (d.items || []).filter((it) => risiko === "urgent"
+        ? it.tingkat_risiko === "berat"
+        : risiko === "reguler" ? it.tingkat_risiko !== "berat" : true);
+
+      const kartu = (it) => `
         <div class="queue-item urg-${it.tingkat_risiko === "berat" ? "darurat" : it.tingkat_risiko === "sedang" ? "tinggi" : "normal"}">
           <div class="q-main">
             <div class="q-title">${RISIKO_BADGE[it.tingkat_risiko] || ""}
               ${URGENSI_BADGE[it.urgensi_override] ? URGENSI_BADGE[it.urgensi_override] : ""}
               <strong>${esc(it.nama)}</strong> <span class="q-nim">(${esc(it.identitas)})</span></div>
             <div class="q-meta">
-              ${esc(it.fakultas)}${it.program_studi ? " - " + esc(it.program_studi) : ""} - Daftar: ${fmtDate(it.tanggal_daftar)} -
-              Layanan: ${esc(it.jenis_layanan)} - Status: ${upa.badgeStatus(it.status, it.status_label)} -
+              ${esc(it.fakultas)}${it.program_studi ? " - " + esc(it.program_studi) : ""}<br>
+              Layanan: ${esc(it.jenis_layanan)} - Status: ${upa.badgeStatus(it.status, it.status_label)}<br>
               ${it.konselor ? `Konselor: ${esc(it.konselor.nama)}` : "Belum ada konselor"}
               ${it.jadwal ? `- Jadwal: ${esc(it.jadwal.tanggal)} ${esc(it.jadwal.jam_mulai)} WIB` : ""}
             </div>
@@ -283,10 +297,28 @@
           <div class="q-act">
             <button class="btn small" data-open="${it.registration_id}">Tinjau &amp; Atur</button>
           </div>
-        </div>`).join("");
-      document.getElementById("antrean-empty").classList.toggle("hidden", items.length > 0);
+        </div>`;
 
-      list.querySelectorAll("button[data-open]").forEach((b) =>
+      const papan = document.getElementById("antrean-papan");
+      papan.innerHTML = ANTRIAN_KELOMPOK.map((kel) => {
+        const isi = items.filter((it) => it.kelompok === kel.key);
+        const total = hitungKel[kel.key] || 0;
+        return `
+        <div class="queue-col" data-kelompok="${kel.key}">
+          <div class="queue-col-head">
+            <div class="queue-col-judul">${esc(labels[kel.key] || kel.label)}
+              <span class="q-badge">${total}</span></div>
+            <span class="queue-col-ket">${esc(kel.ket)}</span>
+          </div>
+          <div class="queue-col-body">${
+            isi.length ? isi.map(kartu).join("")
+              : '<p class="sub queue-kosong">Tidak ada kasus.</p>'
+          }</div>
+        </div>`;
+      }).join("");
+      document.getElementById("antrean-empty").classList.toggle("hidden", (d.items || []).length > 0);
+
+      papan.querySelectorAll("button[data-open]").forEach((b) =>
         b.addEventListener("click", () => openDetail(Number(b.dataset.open))));
     } catch (e) { /* api() */ }
   }
@@ -314,16 +346,8 @@
     } catch (e) { alert("Gagal: " + e.message); }
   }
 
-  document.getElementById("tab-urgent").addEventListener("click", () => {
-    state.antreanKategori = "urgent";
-    document.getElementById("tab-urgent").classList.add("active");
-    document.getElementById("tab-reguler").classList.remove("active");
-    loadAntrean();
-  });
-  document.getElementById("tab-reguler").addEventListener("click", () => {
-    state.antreanKategori = "reguler";
-    document.getElementById("tab-reguler").classList.add("active");
-    document.getElementById("tab-urgent").classList.remove("active");
+  document.getElementById("antrean-risiko").addEventListener("change", (ev) => {
+    state.antreanRisiko = ev.target.value || "semua";
     loadAntrean();
   });
   window.UPA_A.registerLoader("antrean", loadAntrean);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard Admin - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=12">
+  <link rel="stylesheet" href="/static/css/style.css?v=13">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -125,16 +125,22 @@
       <section class="menu-panel hidden" id="menu-antrean">
         <h2 class="section">Antrean &amp; Penjadwalan</h2>
         <p class="sub">
-          Antrean dipisah berdasarkan tingkat risiko. Kasus URGENT wajib ditinjau dan
+          Antrean dipisah menjadi kolom sesuai tahap penanganan: <strong>Belum Diatur</strong>,
+          <strong>Terjadwal</strong>, <strong>Tindak Lanjut</strong>, <strong>Selesai</strong>,
+          dan <strong>Dibatalkan</strong>. Kasus URGENT (risiko berat) wajib ditinjau dan
           dijadwalkan terlebih dahulu. Keputusan penugasan konselor tetap di tangan admin.
         </p>
 
-        <div class="queue-tabs" role="tablist" aria-label="Kategori antrean">
-          <button id="tab-urgent" type="button">Urgent<span class="q-badge" id="q-badge-urgent">0</span></button>
-          <button id="tab-reguler" type="button" class="active">Reguler<span class="q-badge" id="q-badge-reguler">0</span></button>
+        <div class="queue-filter">
+          <label for="antrean-risiko">Tampilkan</label>
+          <select id="antrean-risiko">
+            <option value="semua">Semua tingkat risiko</option>
+            <option value="urgent">Urgent (risiko berat) saja</option>
+            <option value="reguler">Reguler (ringan/sedang) saja</option>
+          </select>
         </div>
-        <div id="antrean-list"></div>
-        <p id="antrean-empty" class="sub hidden" style="margin-top:10px;">Tidak ada kasus dalam kategori ini.</p>
+        <div id="antrean-papan" class="queue-board" aria-label="Papan antrean per kolom status"></div>
+        <p id="antrean-empty" class="sub hidden" style="margin-top:10px;">Belum ada kasus di antrean.</p>
 
         <div class="card" style="margin-top:22px;" id="wa-card">
           <h3 style="margin-top:0;">Integrasi WhatsApp</h3>
@@ -1038,7 +1044,7 @@
   </footer>
 
   <script src="/static/js/common.js?v=3"></script>
-  <script src="/static/js/admin.js?v=12"></script>
+  <script src="/static/js/admin.js?v=13"></script>
   <script src="/static/js/admin2.js?v=9"></script>
 </body>
 </html>

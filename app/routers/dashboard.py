@@ -37,10 +37,14 @@ from ..services import scheduling as sched_service
 from ..services.report_pdf import build_report_pdf
 from ..utils import iso_utc, utcnow
 from .deps import (
+    KELOMPOK_ANTREAN,
+    KELOMPOK_ANTREAN_KUNCI,
+    KELOMPOK_LABELS,
     ROLES_MANAJEMEN_LAYANAN,
     STATUS_ANTREAN_AKTIF,
     STATUS_LABELS,
     catat_audit,
+    kelompok_dari_status,
     require_roles,
 )
 
@@ -225,35 +229,69 @@ def dashboard(admin=Depends(require_roles(ROLES_MANAJEMEN_LAYANAN)), db: Session
 @router.get("/antrean")
 def antrean(
     kategori: str = Query(default="reguler", pattern="^(urgent|reguler|semua)$"),
+    kelompok: str | None = Query(default=None),
+    status: str | None = Query(default=None),
     admin=Depends(require_roles(ROLES_MANAJEMEN_LAYANAN)),
     db: Session = Depends(get_db),
 ):
-    """Antrean terpisah berdasarkan tingkat risiko.
+    """Antrean terpisah berdasarkan tingkat risiko & kelompok status.
 
     - urgent  : kasus risiko BERAT (krisis/DASS berat) - prioritas penanganan.
     - reguler : risiko ringan & sedang - berjalan sesuai urutan & jadwal.
+
+    Papan kolom dashboard (revisi v8):
+    - kelompok : belum_diatur | terjadwal | tindak_lanjut | selesai | dibatalkan.
+    - status   : filter status persis (mis. selesai, dijadwalkan).
+    Respons selalu memuat hitungan per status & per kelompok untuk papan kolom.
     """
     rows = _query_kasus(db).all()
-    urgent, reguler = [], []
+    urgent, reguler, semua_items = [], [], []
     for reg, followup, dass in rows:
-        status = followup.status if followup else "menunggu_ditinjau"
+        status_val = followup.status if followup else "menunggu_ditinjau"
         item = layanan_service.serialize_antrean(reg, followup, dass)
-        item["status_label"] = STATUS_LABELS.get(status, status)
+        item["status_label"] = STATUS_LABELS.get(status_val, status_val)
+        item["kelompok"] = kelompok_dari_status(status_val)
+        semua_items.append(item)
         (urgent if item["tingkat_risiko"] == "berat" else reguler).append(item)
 
     urgent.sort(key=layanan_service.urutan_antrean)
     reguler.sort(key=layanan_service.urutan_antrean)
+    semua_items.sort(key=layanan_service.urutan_antrean)
     kumpulan = {"urgent": urgent, "reguler": reguler}
-    items = kumpulan.get(kategori, urgent + reguler) if kategori != "semua" else urgent + reguler
+    items = kumpulan.get(kategori, semua_items) if kategori != "semua" else semua_items
+
+    # Hitungan papan kolom (dihitung dari seluruh kasus, tidak terpengaruh filter).
+    per_status: dict[str, int] = {}
+    per_kelompok = {k: 0 for k in KELOMPOK_ANTREAN_KUNCI}
+    for it in semua_items:
+        per_status[it["status"]] = per_status.get(it["status"], 0) + 1
+        per_kelompok[it["kelompok"]] = per_kelompok.get(it["kelompok"], 0) + 1
+
+    # Filter papan kolom (opsional, berlaku di atas filter kategori).
+    if kelompok and kelompok != "semua":
+        if kelompok not in KELOMPOK_ANTREAN:
+            raise HTTPException(422, "Kelompok antrean tidak dikenal.")
+        items = [it for it in items if it["kelompok"] == kelompok]
+    if status:
+        if status not in STATUS_LABELS:
+            raise HTTPException(422, "Status antrean tidak dikenal.")
+        items = [it for it in items if it["status"] == status]
+
     return {
         "total_urgent": len(urgent),
         "total_reguler": len(reguler),
         "kategori": kategori,
         "items": items,
         "status_opsi": [{"value": s, "label": STATUS_LABELS[s]} for s in STATUS_LABELS],
+        "per_status": per_status,
+        "kelompok": per_kelompok,
+        "kelompok_opsi": [
+            {"value": k, "label": KELOMPOK_LABELS[k]} for k in KELOMPOK_ANTREAN_KUNCI
+        ],
         "meta": (
-            "Antrean URGENT (risiko berat) wajib ditinjau dan dijadwalkan terlebih dahulu. "
-            "Urutan reguler mempertimbangkan risiko, prioritas peninjauan admin, dan lama menunggu."
+            "Antrean dipisah per kolom tahapan: Belum Diatur, Terjadwal, Tindak Lanjut, "
+            "Selesai, Dibatalkan. Kasus URGENT (risiko berat) wajib ditinjau dan "
+            "dijadwalkan terlebih dahulu."
         ),
     }
 
