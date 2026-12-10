@@ -1919,7 +1919,7 @@ def isi_demo_data(
     admin: User = Depends(require_roles(ROLES_MANAJEMEN_LAYANAN)),
     db: Session = Depends(get_db),
 ):
-    """Isi data demo: 5 admin, 10 konselor, 20 konseling, 6 berita, 5 event (deterministik)."""
+    """Isi data demo: 5 admin, 10 konselor, 20 konseling, 5 event (deterministik)."""
     hasil = demo_service.isi_data_demo(db)
     if hasil.get("sudah_ada"):
         raise HTTPException(
@@ -1931,7 +1931,7 @@ def isi_demo_data(
     catat_audit(
         db, admin, "ISI_DATA_DEMO", target="demo-data",
         detail=(f"admin={ringkas['admin']} konselor={ringkas['konselor']} "
-                f"konseling={ringkas['registrations']} berita={ringkas['berita']} "
+                f"konseling={ringkas['registrations']} "
                 f"event={ringkas['event']}"),
     )
     db.commit()

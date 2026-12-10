@@ -7,7 +7,7 @@ Cakupan:
 - Manajemen konselor (akun login) + dashboard konselor + laporan konseling.
 - Laporan evaluasi TANPA persetujuan admin + revisi berriwayat + PDF
   + Persetujuan Tindak Lanjut (keputusan admin terpisah).
-- Manajemen konten website, event & berita (draft/published), dan media.
+- Manajemen konten website, event (draft/published), dan media.
 - Statistik & ekspor CSV/XLSX.
 - Registrasi v2 (status pengguna, WhatsApp vs telepon darurat).
 - Login via email dan lupa kata sandi OTP email.

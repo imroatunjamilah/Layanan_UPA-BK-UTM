@@ -220,15 +220,16 @@ def test_konten_website_visi_misi_layanan(client, db, admin_headers):
     assert pub["pengaturan"]["jam_operasional"] == "Senin-Kamis 08.00-16.00 WIB"
     assert pub["misi"] and len(pub["misi"]) >= 3  # misi default terseed terurut
 
-    # urutan & toggle bagian
+    # urutan & toggle bagian (fitur berita dihentikan, tinggal event)
     client.put("/api/admin/beranda", headers=h,
-               json={"key": "urutan_bagian", "value": "event,layanan,tentang,berita",
+               json={"key": "urutan_bagian", "value": "event,layanan,tentang",
                      "status": "published"})
     client.put("/api/admin/beranda", headers=h,
-               json={"key": "tampil_berita", "value": "0", "status": "published"})
+               json={"key": "tampil_event", "value": "0", "status": "published"})
     pub2 = client.get("/api/beranda").json()
     assert pub2["urutan_bagian"][0] == "event"
-    assert pub2["tampil"]["berita"] is False
+    assert pub2["tampil"]["event"] is False
+    assert "berita" not in pub2["tampil"]
 
     # pratinjau memuat nilai draft (belum published)
     client.put("/api/admin/beranda", headers=h,
@@ -241,45 +242,68 @@ def test_konten_website_visi_misi_layanan(client, db, admin_headers):
     assert pub3["pengaturan"]["visi"] == "Visi baru UPA BK."
 
 
-def test_berita_crud_dan_publikasi(client, db, admin_headers):
+def test_berita_dihentikan_dan_event_dengan_gambar(client, db, admin_headers):
+    """Fitur berita dihentikan (2026): endpoint berita tidak ada lagi, dan event
+    menggantikannya dengan dukungan gambar (unggah media -> event -> publik)."""
     make_account(db, "kontenB", "pengelola_konten")
     h = headers_of(client, "kontenB")
 
-    # draft tidak tampil di publik
-    res = client.post("/api/admin/berita", headers=h, json={
-        "judul": "Pelatihan Kesehatan Mental",
-        "isi": "UPA BK mengadakan pelatihan peer counselor.",
-        "status": "draft", "tanggal_publikasi": "2099-01-15"})
-    assert res.status_code == 201, res.text
-    bid = res.json()["id"]
-    assert client.get("/api/berita").json()["items"] == []
+    # Endpoint berita (publik & admin) sudah tidak tersedia.
+    # (POST diarahkan ke mount static -> 405; GET tetap 404.)
+    assert client.get("/api/berita").status_code == 404
+    assert client.get("/api/admin/berita", headers=h).status_code == 404
+    assert client.post("/api/admin/berita", headers=h,
+                       json={"judul": "X", "isi": "Y"}).status_code in (404, 405)
 
-    # dipublikasikan -> tampil di publik + payload beranda
-    res2 = client.patch(f"/api/admin/berita/{bid}", headers=h,
-                        json={"status": "published"})
-    assert res2.status_code == 200
-    pub = client.get("/api/berita").json()["items"]
-    assert any(p["id"] == bid and p["judul"] == "Pelatihan Kesehatan Mental" for p in pub)
+    # /api/beranda tidak lagi memuat bagian berita.
     beranda = client.get("/api/beranda").json()
-    assert any(b["id"] == bid for b in beranda["berita"])
+    assert "berita" not in beranda
 
-    # arsip -> hilang dari publik
-    client.patch(f"/api/admin/berita/{bid}", headers=h, json={"status": "arsip"})
-    assert client.get("/api/berita").json()["items"] == []
+    # Event dengan gambar: unggah media lalu pasang ke event.
+    png = bytes.fromhex(
+        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+        "0000000d49444154789c626001000000ffff03000006000557bfabd40000000049454e44ae426082"
+    )
+    up = client.post("/api/admin/media", headers=h,
+                     files={"file": ("kegiatan.png", png, "image/png")})
+    assert up.status_code == 201, up.text
+    mid = up.json()["id"]
 
-    # admin list memuat semua status termasuk arsip
-    adm = client.get("/api/admin/berita", headers=h).json()["items"]
-    assert any(a["id"] == bid and a["status"] == "arsip" for a in adm)
+    res = client.post("/api/admin/events", headers=h, json={
+        "judul": "Seminar Kesehatan Mental",
+        "deskripsi": "Seminar rutin UPA BK.",
+        "tanggal_mulai": "2099-02-10",
+        "lokasi": "Aula UTM",
+        "media_id": mid,
+        "status": "published"})
+    assert res.status_code == 201, res.text
+    eid = res.json()["id"]
+    assert res.json()["media_id"] == mid
 
-    # hapus
-    assert client.delete(f"/api/admin/berita/{bid}", headers=h).status_code == 200
-    assert client.get("/api/admin/berita", headers=h).json()["items"] == []
+    # Gambar tampil di API publik dan bisa dilayani.
+    pub = client.get("/api/events").json()
+    item = next(e for e in pub["mendatang"] if e["id"] == eid)
+    assert item["media_id"] == mid
+    beranda2 = client.get("/api/beranda").json()
+    assert any(e["media_id"] == mid for e in beranda2["events"])
+    gbr = client.get(f"/api/media/{mid}")
+    assert gbr.status_code == 200 and gbr.headers["content-type"] == "image/png"
 
-    # guard role: admin_layanan tidak boleh kelola konten
+    # Edit event: gambar boleh dilepas (media_id null).
+    res2 = client.patch(f"/api/admin/events/{eid}", headers=h,
+                        json={"media_id": None})
+    assert res2.status_code == 200
+    assert res2.json()["media_id"] is None
+
+    # media_id yang tidak ada ditolak.
+    assert client.patch(f"/api/admin/events/{eid}", headers=h,
+                        json={"media_id": 999999}).status_code == 404
+
+    # guard role: admin_layanan tidak boleh kelola event/konten
     make_account(db, "admL", "admin_layanan")
     hl = headers_of(client, "admL")
-    assert client.post("/api/admin/berita", headers=hl,
-                       json={"judul": "X", "isi": "Y"}).status_code == 403
+    assert client.post("/api/admin/events", headers=hl,
+                       json={"judul": "X", "tanggal_mulai": "2099-01-01"}).status_code == 403
 
 
 # ---------------------------------------------------------------- DASS-21 tetap utuh

@@ -1,8 +1,8 @@
 /* Dashboard admin v3 - UPA BK UTM
    Bagian 2: manajemen konselor, manajemen admin, laporan evaluasi konseling
    (arsip + PDF, tanpa persetujuan), persetujuan tindak lanjut, statistik &
-   analisis, manajemen konten website (profil/visi-misi/berita/event/tampilan),
-   ekspor data, pengaturan sistem. */
+   analisis, manajemen konten website (profil/visi-misi/event+tampilan),
+   ekspor data, pengaturan sistem. Fitur berita dihentikan (2026). */
 (function () {
   if (!window.UPA_A) return; // admin.js belum dimuat
   const A = window.UPA_A;
@@ -645,12 +645,11 @@
       if (p.logo_media_id) {
         document.getElementById("beranda-logo-preview").src = "/api/media/" + encodeURIComponent(p.logo_media_id);
       }
-      document.getElementById("kw-urutan").value = p.urutan_bagian || "tentang,layanan,struktur,grafik,berita,event";
+      document.getElementById("kw-urutan").value = p.urutan_bagian || "tentang,layanan,struktur,grafik,event";
       document.getElementById("kw-tampil-tentang").checked = p.tampil_tentang !== "0";
       document.getElementById("kw-tampil-layanan").checked = p.tampil_layanan !== "0";
       document.getElementById("kw-tampil-struktur").checked = p.tampil_struktur !== "0";
       document.getElementById("kw-tampil-grafik").checked = p.tampil_grafik !== "0";
-      document.getElementById("kw-tampil-berita").checked = p.tampil_berita !== "0";
       document.getElementById("kw-tampil-event").checked = p.tampil_event !== "0";
 
       // teks bagian kepengurusan & grafik
@@ -661,17 +660,16 @@
       document.getElementById("gk-jenis").value =
         ["garis", "lingkaran"].includes(p.grafik_jenis) ? p.grafik_jenis : "bar";
 
-      // media, kepengurusan, grafik, berita & events
+      // media, kepengurusan, grafik & events
       await loadMedia();
       await loadStruktur();
       await loadGrafik();
-      await loadBeritaAdmin();
       await loadEventsAdmin();
     } catch (e) { /* api() */ }
   }
 
   // ---- sub-tab konten website ----
-  const KW_TABS = ["profil", "layanan", "struktur", "grafik", "beritaevent", "tampilan"];
+  const KW_TABS = ["profil", "layanan", "struktur", "grafik", "event", "tampilan"];
   KW_TABS.forEach((t) => {
     document.getElementById(`kw-tab-${t}`).addEventListener("click", () => {
       KW_TABS.forEach((x) => {
@@ -689,10 +687,6 @@
         `<option value="${m.id}">${esc(m.nama)} (${Math.round(m.ukuran / 1024)} KB)</option>`).join("");
       document.getElementById("logo-media").innerHTML =
         '<option value="">Gunakan logo bawaan</option>' + opts;
-      document.getElementById("e-media").innerHTML =
-        '<option value="">Tanpa gambar</option>' + opts;
-      document.getElementById("b-media").innerHTML =
-        '<option value="">Tanpa gambar</option>' + opts;
       const cur = state.berandaData?.pengaturan?.logo_media_id || "";
       document.getElementById("logo-media").value = cur;
     } catch (e) { /* api() */ }
@@ -745,14 +739,13 @@
     setMsg(msg, "Menyimpan...", "info");
     try {
       const urutan = document.getElementById("kw-urutan").value.trim()
-        || "tentang,layanan,struktur,grafik,berita,event";
+        || "tentang,layanan,struktur,grafik,event";
       const pairs = [
         ["urutan_bagian", urutan],
         ["tampil_tentang", document.getElementById("kw-tampil-tentang").checked ? "1" : "0"],
         ["tampil_layanan", document.getElementById("kw-tampil-layanan").checked ? "1" : "0"],
         ["tampil_struktur", document.getElementById("kw-tampil-struktur").checked ? "1" : "0"],
         ["tampil_grafik", document.getElementById("kw-tampil-grafik").checked ? "1" : "0"],
-        ["tampil_berita", document.getElementById("kw-tampil-berita").checked ? "1" : "0"],
         ["tampil_event", document.getElementById("kw-tampil-event").checked ? "1" : "0"],
       ];
       for (const [key, value] of pairs) {
@@ -791,10 +784,6 @@
       const d = await upa.api("/api/admin/beranda/pratinjau");
       const p = d.pengaturan || {};
       const misi = (d.misi || []).map((m) => `<li>${esc(m)}</li>`).join("");
-      const berita = (d.berita || []).map((b) => `
-        <div class="mini-item"><strong>${esc(b.judul)}</strong>
-          <span class="sub">- ${esc(b.tanggal_publikasi || "")}</span>
-          <div class="sub">${esc(b.isi.slice(0, 140))}${b.isi.length > 140 ? "..." : ""}</div></div>`).join("");
       const events = (d.events || []).map((e) => `
         <div class="mini-item"><strong>${esc(e.judul)}</strong>
           <span class="sub">- ${esc(e.tanggal_mulai)}${e.lokasi ? " - " + esc(e.lokasi) : ""} ${e.akan_datang ? "(mendatang)" : "(selesai)"}</span></div>`).join("");
@@ -817,7 +806,6 @@
         <div class="laporan-isi"><strong>Kontak</strong><br>${esc(p.info_kontak || "-")} - ${esc(p.jam_operasional || "-")}</div>
         <div class="laporan-isi"><strong>${esc(p.judul_struktur || "Struktur Kepengurusan")}</strong>${struktur || "<br><span class='sub'>Belum ada anggota kepengurusan.</span>"}</div>
         <div class="laporan-isi"><strong>${esc(p.judul_grafik || "Statistik Layanan")}</strong> (${d.grafik?.jenis === "garis" ? "garis" : "batang"})${grafik ? "<br>" + grafik : "<br><span class='sub'>Belum ada data grafik.</span>"}</div>
-        <div class="laporan-isi"><strong>Berita</strong>${berita || "<br><span class='sub'>Belum ada berita.</span>"}</div>
         <div class="laporan-isi"><strong>Event &amp; Kegiatan</strong>${events || "<br><span class='sub'>Belum ada event.</span>"}</div>`;
       document.getElementById("preview-backdrop").classList.remove("hidden");
     } catch (err) { alert("Gagal memuat pratinjau: " + err.message); }
@@ -828,89 +816,105 @@
     if (e.target === e.currentTarget) e.currentTarget.classList.add("hidden");
   });
 
-  // ---- CRUD berita ----
-  const BERITA_BADGE = {
-    draft: '<span class="badge st-menunggu">Draft</span>',
-    published: '<span class="badge st-selesai">Published</span>',
-    arsip: '<span class="badge st-proses">Arsip</span>',
-  };
-  async function loadBeritaAdmin() {
-    try {
-      const data = await upa.api("/api/admin/berita");
-      const list = document.getElementById("berita-admin-list");
-      list.innerHTML = (data.items || []).map((b) => `
-        <div class="mini-item">
-          <strong>${esc(b.judul)}</strong> ${BERITA_BADGE[b.status] || ""}
-          <span class="sub">- ${esc(b.tanggal_publikasi || "tanpa tanggal")}</span>
-          <div class="sub">${esc(b.isi.slice(0, 120))}${b.isi.length > 120 ? "..." : ""}</div>
-          <div style="margin-top:6px;">
-            ${b.status !== "published" ? `<button class="btn ghost small" data-b="pub" data-id="${b.id}">Publikasikan</button>` : ""}
-            ${b.status !== "arsip" ? `<button class="btn ghost small" data-b="arsip" data-id="${b.id}">Arsipkan</button>` : ""}
-            <button class="btn danger small" data-b="del" data-id="${b.id}">Hapus</button>
-          </div>
-        </div>`).join("") || '<p class="sub">Belum ada berita.</p>';
-      list.querySelectorAll("button[data-b]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const id = Number(btn.dataset.id);
-          const act = btn.dataset.b;
-          try {
-            if (act === "del") {
-              if (!confirm("Hapus berita ini? (gunakan 'Arsipkan' bila hanya ingin menyembunyikan)")) return;
-              await upa.api(`/api/admin/berita/${id}`, { method: "DELETE" }, null);
-            } else {
-              await upa.api(`/api/admin/berita/${id}`, {
-                method: "PATCH", body: JSON.stringify({ status: act === "pub" ? "published" : "arsip" }),
-              }, null);
-            }
-            loadBeritaAdmin();
-          } catch (err) { alert("Gagal: " + err.message); }
-        });
-      });
-    } catch (e) { /* api() */ }
+  // ---- CRUD event (dengan gambar: pilih file langsung di form) ----
+  async function kompresGambar(file) {
+    // Foto kamera ponsel sering > 2 MB; perkecil di browser agar unggahan selalu lolos.
+    const tipeOk = ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type);
+    if (!tipeOk) throw new Error("Format gambar harus PNG/JPG/WebP/GIF.");
+    if (file.type === "image/gif") return file; // GIF (mungkin animasi) tidak dikompres
+    const img = await new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => { URL.revokeObjectURL(url); resolve(im); };
+      im.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Gambar tidak dapat dibaca.")); };
+      im.src = url;
+    });
+    const MAKS_SISI = 1400;
+    const skala = Math.min(1, MAKS_SISI / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    const kanvas = document.createElement("canvas");
+    kanvas.width = Math.max(1, Math.round(img.naturalWidth * skala));
+    kanvas.height = Math.max(1, Math.round(img.naturalHeight * skala));
+    kanvas.getContext("2d").drawImage(img, 0, 0, kanvas.width, kanvas.height);
+    const blob = await new Promise((resolve) => kanvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], (file.name || "gambar").replace(/\.[^.]+$/, "") + ".jpg",
+      { type: "image/jpeg" });
   }
 
-  document.getElementById("b-add").addEventListener("click", async () => {
-    const msg = document.getElementById("b-msg");
-    const judul = document.getElementById("b-judul").value.trim();
-    const isi = document.getElementById("b-isi").value.trim();
-    if (judul.length < 2) { setMsg(msg, "Isi judul berita.", "err"); return; }
-    if (isi.length < 2) { setMsg(msg, "Isi isi berita.", "err"); return; }
-    setMsg(msg, "Menyimpan berita...", "info");
-    try {
-      await upa.api("/api/admin/berita", {
-        method: "POST",
-        body: JSON.stringify({
-          judul,
-          isi,
-          tanggal_publikasi: document.getElementById("b-tanggal").value || null,
-          media_id: document.getElementById("b-media").value
-            ? Number(document.getElementById("b-media").value) : null,
-          status: document.getElementById("b-status").value,
-        }),
-      });
-      document.getElementById("b-judul").value = "";
-      document.getElementById("b-isi").value = "";
-      setMsg(msg, "Berita tersimpan.", "ok");
-      loadBeritaAdmin();
-    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
+  async function unggahGambarEvent(file) {
+    const aman = await kompresGambar(file);
+    const fd = new FormData();
+    fd.append("file", aman, aman.name || "gambar-kegiatan.jpg");
+    const res = await fetch("/api/admin/media", {
+      method: "POST", headers: { Authorization: "Bearer " + upa.token() }, body: fd,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "Gagal mengunggah gambar.");
+    return data.id;
+  }
+
+  let eventEditId = null;
+  let eventHapusGambar = false; // true = lepas gambar lama saat menyimpan edit
+
+  function sembunyikanPratinjau() {
+    const pv = document.getElementById("e-preview");
+    pv.classList.add("hidden");
+    pv.removeAttribute("src");
+    document.getElementById("e-hapus-gambar").classList.add("hidden");
+  }
+
+  function resetFormEvent() {
+    eventEditId = null;
+    eventHapusGambar = false;
+    ["e-judul", "e-mulai", "e-selesai", "e-lokasi", "e-deskripsi"].forEach((id) => {
+      document.getElementById(id).value = "";
+    });
+    document.getElementById("e-status").value = "draft";
+    document.getElementById("e-file").value = "";
+    sembunyikanPratinjau();
+    document.getElementById("e-add").textContent = "+ Tambah Event";
+    document.getElementById("e-batal-edit").parentElement.classList.add("hidden");
+  }
+
+  document.getElementById("e-file").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const pv = document.getElementById("e-preview");
+      pv.src = reader.result;
+      pv.classList.remove("hidden");
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("e-hapus-gambar").addEventListener("click", () => {
+    eventHapusGambar = true;
+    document.getElementById("e-file").value = "";
+    sembunyikanPratinjau();
+    setMsg(document.getElementById("e-msg"),
+      "Gambar lama akan dilepas saat perubahan disimpan.", "info");
   });
 
   async function loadEventsAdmin() {
     try {
       const data = await upa.api("/api/admin/events");
+      state.eventsAdmin = data.items || [];
       const list = document.getElementById("event-admin-list");
       const STATUS_E = {
         draft: '<span class="badge st-menunggu">Draft</span>',
         published: '<span class="badge st-selesai">Published</span>',
         arsip: '<span class="badge st-proses">Arsip</span>',
       };
-      list.innerHTML = (data.items || []).map((e) => `
+      list.innerHTML = (state.eventsAdmin).map((e) => `
         <div class="mini-item">
+          ${e.media_id ? `<img src="/api/media/${encodeURIComponent(e.media_id)}" alt="Gambar ${esc(e.judul)}" style="height:72px;max-width:140px;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px;">` : ""}
           <strong>${esc(e.judul)}</strong> ${STATUS_E[e.status] || ""}
           <span class="sub">- ${esc(e.tanggal_mulai)}${e.tanggal_selesai ? " s.d. " + esc(e.tanggal_selesai) : ""}${e.lokasi ? " - " + esc(e.lokasi) : ""}</span>
           <div style="margin-top:6px;">
             ${e.status !== "published" ? `<button class="btn ghost small" data-ev="pub" data-id="${e.id}">Publikasikan</button>` : ""}
             ${e.status !== "arsip" ? `<button class="btn ghost small" data-ev="arsip" data-id="${e.id}">Arsipkan</button>` : ""}
+            <button class="btn ghost small" data-ev="edit" data-id="${e.id}">Edit</button>
             <button class="btn danger small" data-ev="del" data-id="${e.id}">Hapus</button>
           </div>
         </div>`).join("");
@@ -922,6 +926,9 @@
             if (act === "del") {
               if (!confirm("Hapus event ini? (gunakan 'Arsipkan' bila hanya ingin menyembunyikan)")) return;
               await upa.api(`/api/admin/events/${id}`, { method: "DELETE" }, null);
+            } else if (act === "edit") {
+              mulaiEditEvent(id);
+              return;
             } else {
               await upa.api(`/api/admin/events/${id}`, {
                 method: "PATCH", body: JSON.stringify({ status: act === "pub" ? "published" : "arsip" }),
@@ -934,30 +941,79 @@
     } catch (e) { /* api() */ }
   }
 
+  function mulaiEditEvent(id) {
+    const ev = (state.eventsAdmin || []).find((x) => x.id === id);
+    if (!ev) return;
+    eventEditId = ev.id;
+    eventHapusGambar = false;
+    document.getElementById("e-judul").value = ev.judul || "";
+    document.getElementById("e-mulai").value = ev.tanggal_mulai || "";
+    document.getElementById("e-selesai").value = ev.tanggal_selesai || "";
+    document.getElementById("e-lokasi").value = ev.lokasi || "";
+    document.getElementById("e-deskripsi").value = ev.deskripsi || "";
+    document.getElementById("e-status").value = ev.status || "draft";
+    document.getElementById("e-file").value = "";
+    if (ev.media_id) {
+      const pv = document.getElementById("e-preview");
+      pv.src = "/api/media/" + encodeURIComponent(ev.media_id);
+      pv.classList.remove("hidden");
+      document.getElementById("e-hapus-gambar").classList.remove("hidden");
+    } else {
+      sembunyikanPratinjau();
+    }
+    document.getElementById("e-add").textContent = "Simpan Perubahan";
+    document.getElementById("e-batal-edit").parentElement.classList.remove("hidden");
+    document.getElementById("kw-event-card").scrollIntoView({ behavior: "smooth", block: "start" });
+    setMsg(document.getElementById("e-msg"),
+      `Mengedit "${ev.judul}". Pilih file baru untuk mengganti gambar, atau simpan langsung bila tetap.`, "info");
+  }
+
+  document.getElementById("e-batal-edit").addEventListener("click", () => {
+    resetFormEvent();
+    setMsg(document.getElementById("e-msg"), "Edit dibatalkan.", "info");
+  });
+
   document.getElementById("e-add").addEventListener("click", async () => {
     const msg = document.getElementById("e-msg");
     const judul = document.getElementById("e-judul").value.trim();
     const mulai = document.getElementById("e-mulai").value;
     if (judul.length < 2) { setMsg(msg, "Isi judul event.", "err"); return; }
     if (!mulai) { setMsg(msg, "Isi tanggal mulai event.", "err"); return; }
-    setMsg(msg, "Menyimpan event...", "info");
+    setMsg(msg, eventEditId ? "Menyimpan perubahan..." : "Menyimpan event...", "info");
     try {
-      await upa.api("/api/admin/events", {
-        method: "POST",
-        body: JSON.stringify({
-          judul,
-          deskripsi: document.getElementById("e-deskripsi").value.trim() || null,
-          tanggal_mulai: mulai,
-          tanggal_selesai: document.getElementById("e-selesai").value || null,
-          lokasi: document.getElementById("e-lokasi").value.trim() || null,
-          media_id: document.getElementById("e-media").value
-            ? Number(document.getElementById("e-media").value) : null,
-          status: document.getElementById("e-status").value,
-        }),
-      });
-      document.getElementById("e-judul").value = "";
-      document.getElementById("e-deskripsi").value = "";
-      setMsg(msg, "Event tersimpan.", "ok");
+      let mediaId = undefined; // undefined = jangan ubah gambar lama (mode edit)
+      const fileEl = document.getElementById("e-file");
+      if (fileEl.files[0]) {
+        setMsg(msg, "Mengunggah gambar...", "info");
+        mediaId = await unggahGambarEvent(fileEl.files[0]);
+      } else if (eventEditId && eventHapusGambar) {
+        mediaId = null;
+      }
+      const body = {
+        judul,
+        deskripsi: document.getElementById("e-deskripsi").value.trim() || null,
+        tanggal_mulai: mulai,
+        tanggal_selesai: document.getElementById("e-selesai").value || null,
+        lokasi: document.getElementById("e-lokasi").value.trim() || null,
+        status: document.getElementById("e-status").value,
+      };
+      if (eventEditId) {
+        if (mediaId !== undefined) body.media_id = mediaId;
+        await upa.api(`/api/admin/events/${eventEditId}`, {
+          method: "PATCH", body: JSON.stringify(body),
+        }, null);
+      } else {
+        body.media_id = mediaId === undefined ? null : mediaId;
+        await upa.api("/api/admin/events", { method: "POST", body: JSON.stringify(body) });
+      }
+      let pesan = "Event tersimpan.";
+      if (eventEditId) {
+        if (mediaId === undefined) pesan = "Perubahan tersimpan. Gambar lama tetap dipakai.";
+        else if (mediaId === null) pesan = "Perubahan tersimpan. Gambar lama dilepas.";
+        else pesan = "Perubahan tersimpan. Gambar kegiatan diperbarui.";
+      }
+      setMsg(msg, pesan, "ok");
+      resetFormEvent();
       loadEventsAdmin();
     } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
   });

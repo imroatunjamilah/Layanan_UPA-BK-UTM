@@ -115,21 +115,6 @@
       document.getElementById("isi-jam").textContent = "Jam operasional: " + p.jam_operasional;
     }
 
-    // Berita (published saja dari server)
-    if (tampil.berita !== false && data.berita && data.berita.length) {
-      document.getElementById("sec-berita").classList.remove("hidden");
-      const grid = document.getElementById("berita-grid");
-      grid.innerHTML = data.berita.map((b) => {
-        const img = b.media_id
-          ? `<img class="event-img" src="/api/media/${encodeURIComponent(b.media_id)}" alt="Gambar berita">`
-          : "";
-        return `<div class="card step-card berita-card">${img}
-          <h3>${esc(b.judul)}</h3>
-          ${b.tanggal_publikasi ? `<p class="event-tanggal">${esc(upa.fmtDateOnly(b.tanggal_publikasi))}</p>` : ""}
-          <p>${esc(b.isi)}</p></div>`;
-      }).join("");
-    }
-
     // Event
     if (tampil.event !== false && data.events && data.events.length) {
       document.getElementById("sec-event").classList.remove("hidden");
@@ -151,14 +136,13 @@
       }).join("");
     }
 
-    // Urutan bagian beranda (tentang / struktur / grafik / berita / event)
+    // Urutan bagian beranda (tentang / struktur / grafik / event)
     const main = document.querySelector("main");
     const urutan = data.urutan_bagian || [];
     const nodeById = {
       tentang: document.getElementById("sec-tentang"),
       struktur: document.getElementById("sec-struktur"),
       grafik: document.getElementById("sec-grafik"),
-      berita: document.getElementById("sec-berita"),
       event: document.getElementById("sec-event"),
     };
     const terpasang = urutan.filter((k) => nodeById[k] && nodeById[k].parentElement === main);

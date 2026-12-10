@@ -1,19 +1,24 @@
-"""Manajemen Konten Website (CMS): profil, visi-misi, layanan, berita,
-event, struktur kepengurusan, grafik statistik, identitas visual, media,
-dan pengaturan publikasi.
+"""Manajemen Konten Website (CMS): profil, visi-misi, layanan, event,
+struktur kepengurusan, grafik statistik, identitas visual, media, dan
+pengaturan publikasi.
 
-- Publik : GET /api/beranda (hanya konten published), GET /api/berita,
+Fitur berita dihentikan (permintaan pemilik layanan, 2026): dashboard admin
+hanya mengelola event (dengan gambar) dan beranda publik tidak lagi menampilkan
+bagian berita. Data berita lama tetap tersimpan di tabel berita (tidak dihapus)
+aman tidak diekspos lagi melalui API mana pun.
+
+- Publik : GET /api/beranda (hanya konten published),
            GET /api/events, GET /api/media/{id} (byte gambar dari database).
 - Admin  : PUT /api/admin/beranda (per kunci + status draft/published),
-           CRUD /api/admin/berita, CRUD /api/admin/events, upload /api/admin/media,
+           CRUD /api/admin/events, upload /api/admin/media,
            CRUD /api/admin/struktur (kepengurusan + tata letak),
            CRUD /api/admin/grafik (data grafik beranda),
            GET /api/admin/beranda/pratinjau (lihat konten termasuk draft).
   RBAC: role 'admin' dan 'pengelola_konten'.
 
-Draft vs publikasi: konten ber-event/berita dengan status 'draft' TIDAK tampil
-di halaman publik; 'arsip' disembunyikan juga. Pengaturan beranda memakai
-status per kunci. Pratinjau tersedia sebelum konten diterbitkan.
+Draft vs publikasi: konten event dengan status 'draft' TIDAK tampil di halaman
+publik; 'arsip' disembunyikan juga. Pengaturan beranda memakai status per kunci.
+Pratinjau tersedia sebelum konten diterbitkan.
 """
 import logging
 from datetime import timedelta
@@ -90,12 +95,11 @@ DEFAULT_BERANDA: dict[str, str] = {
     "info_kontak": "Email: upabk@trunojoyo.ac.id | Loket UPA BK, Kampus UTM, Bangkalan",
     "jam_operasional": "Setiap hari, pukul 08.00-16.00 WIB",
     # ---- Urutan & tampilan bagian beranda ----
-    # Urutan bagian pada halaman publik (dipisah koma).
-    "urutan_bagian": "tentang,layanan,struktur,grafik,berita,event",
+    # Urutan bagian pada halaman publik (dipisah koma). Berita dihentikan.
+    "urutan_bagian": "tentang,layanan,struktur,grafik,event",
     # Aktif/nonaktif bagian ("1" tampil, "0" sembunyi).
     "tampil_tentang": "1",
     "tampil_layanan": "1",
-    "tampil_berita": "1",
     "tampil_event": "1",
     # ---- Struktur kepengurusan ----
     "tampil_struktur": "1",
@@ -137,16 +141,6 @@ def _misi_list(nilai: str | None) -> list[str]:
     return [b.strip() for b in (nilai or "").splitlines() if b.strip()]
 
 
-def _berita_publik_serializer(b: BeritaItem) -> dict:
-    return {
-        "id": b.id,
-        "judul": b.judul,
-        "isi": b.isi,
-        "media_id": b.media_id,
-        "tanggal_publikasi": b.tanggal_publikasi.isoformat() if b.tanggal_publikasi else None,
-    }
-
-
 @router.get("/api/beranda")
 def beranda_publik(db: Session = Depends(get_db)):
     """Konten beranda untuk halaman publik (hanya status published)."""
@@ -159,13 +153,6 @@ def beranda_publik(db: Session = Depends(get_db)):
         db.query(EventItem)
         .filter(EventItem.status == "published")
         .order_by(EventItem.tanggal_mulai.desc())
-        .all()
-    )
-    berita = (
-        db.query(BeritaItem)
-        .filter(BeritaItem.status == "published")
-        .order_by(BeritaItem.tanggal_publikasi.desc().nullslast(), BeritaItem.id.desc())
-        .limit(6)
         .all()
     )
     struktur = (
@@ -191,12 +178,10 @@ def beranda_publik(db: Session = Depends(get_db)):
         "tampil": {
             "tentang": data.get("tampil_tentang", "1") == "1",
             "layanan": data.get("tampil_layanan", "1") == "1",
-            "berita": data.get("tampil_berita", "1") == "1",
             "event": data.get("tampil_event", "1") == "1",
             "struktur": data.get("tampil_struktur", "1") == "1",
             "grafik": data.get("tampil_grafik", "1") == "1",
         },
-        "berita": [_berita_publik_serializer(b) for b in berita],
         "events": [
             {
                 "id": e.id,
@@ -278,19 +263,6 @@ def _serialize_struktur_publik(s: StrukturOrganisasi) -> dict:
     }
 
 
-@router.get("/api/berita")
-def berita_publik(db: Session = Depends(get_db)):
-    """Daftar berita published untuk halaman publik."""
-    rows = (
-        db.query(BeritaItem)
-        .filter(BeritaItem.status == "published")
-        .order_by(BeritaItem.tanggal_publikasi.desc().nullslast(), BeritaItem.id.desc())
-        .limit(30)
-        .all()
-    )
-    return {"items": [_berita_publik_serializer(b) for b in rows]}
-
-
 @router.get("/api/events")
 def events_publik(db: Session = Depends(get_db)):
     sekarang = utcnow().date()
@@ -350,7 +322,7 @@ def pratinjau_beranda(
     """Pratinjau konten website SEBELUM diterbitkan.
 
     Nilai yang ditampilkan = draf terbaru bila ada, kalau tidak nilai tayang.
-    Event/berita berstatus draft juga ikut ditampilkan.
+    Event berstatus draft juga ikut ditampilkan.
     """
     _pastikan_default(db)
     data = {k: v for k, v in DEFAULT_BERANDA.items() if not k.startswith("#")}
@@ -363,13 +335,6 @@ def pratinjau_beranda(
         db.query(EventItem)
         .filter(EventItem.status.in_(("published", "draft")))
         .order_by(EventItem.tanggal_mulai.desc())
-        .all()
-    )
-    berita = (
-        db.query(BeritaItem)
-        .filter(BeritaItem.status.in_(("published", "draft")))
-        .order_by(BeritaItem.tanggal_publikasi.desc().nullslast(), BeritaItem.id.desc())
-        .limit(6)
         .all()
     )
     struktur = (
@@ -390,7 +355,6 @@ def pratinjau_beranda(
         "pratinjau": True,
         "pengaturan": data,
         "misi": _misi_list(data.get("misi_poin")),
-        "berita": [_berita_publik_serializer(b) for b in berita],
         "struktur": [_serialize_struktur_publik(s) for s in struktur],
         "grafik": {
             "jenis": data.get("grafik_jenis", "bar"),
@@ -634,8 +598,9 @@ def ubah_event(
         e.tanggal_selesai = _parse_tanggal(payload.tanggal_selesai)
     if "lokasi" in fset:
         e.lokasi = (payload.lokasi or "").strip() or None
-    if "media_id" in fset and payload.media_id is not None:
-        if not db.get(MediaAsset, payload.media_id):
+    if "media_id" in fset:
+        # Boleh None: admin sengaja melepas gambar event saat mengedit.
+        if payload.media_id is not None and not db.get(MediaAsset, payload.media_id):
             raise HTTPException(404, "Gambar kegiatan tidak ditemukan.")
         e.media_id = payload.media_id
     if payload.status is not None:
@@ -664,114 +629,8 @@ def hapus_event(
     return {"status": "ok", "pesan": "Event dihapus (gunakan status 'arsip' untuk menyembunyikan tanpa menghapus)."}
 
 
-# ---------------------------------------------------------------- berita CRUD
-def _serialize_berita_admin(b: BeritaItem) -> dict:
-    return {
-        "id": b.id,
-        "judul": b.judul,
-        "isi": b.isi,
-        "media_id": b.media_id,
-        "tanggal_publikasi": b.tanggal_publikasi.isoformat() if b.tanggal_publikasi else None,
-        "status": b.status,
-        "created_at": iso_utc(b.created_at),
-        "updated_at": iso_utc(b.updated_at),
-    }
-
-
-@admin_router.get("/berita")
-def daftar_berita(admin=Depends(require_roles(ROLES_KONTEN)), db: Session = Depends(get_db)):
-    """Seluruh berita termasuk draft & arsip (untuk editor admin)."""
-    rows = (
-        db.query(BeritaItem)
-        .order_by(BeritaItem.tanggal_publikasi.desc().nullslast(), BeritaItem.id.desc())
-        .all()
-    )
-    return {"items": [_serialize_berita_admin(b) for b in rows]}
-
-
-class BeritaCreate(BaseModel):
-    judul: str = Field(min_length=2, max_length=180)
-    isi: str = Field(min_length=2, max_length=20000)
-    media_id: int | None = None
-    tanggal_publikasi: str | None = None  # YYYY-MM-DD
-    status: str = Field(default="draft", pattern="^(draft|published|arsip)$")
-
-
-@admin_router.post("/berita", status_code=201)
-def buat_berita(
-    payload: BeritaCreate,
-    admin=Depends(require_roles(ROLES_KONTEN)),
-    db: Session = Depends(get_db),
-):
-    if payload.media_id is not None and not db.get(MediaAsset, payload.media_id):
-        raise HTTPException(404, "Gambar berita tidak ditemukan.")
-    b = BeritaItem(
-        judul=payload.judul.strip(),
-        isi=payload.isi.strip(),
-        media_id=payload.media_id,
-        tanggal_publikasi=_parse_tanggal(payload.tanggal_publikasi) or utcnow().date(),
-        status=payload.status,
-        created_by=admin.id,
-    )
-    db.add(b)
-    catat_audit(db, admin, "BUAT_BERITA", target=f"berita:{b.judul[:60]}",
-                detail=f"status={payload.status}")
-    db.commit()
-    return _serialize_berita_admin(b)
-
-
-class BeritaUpdate(BaseModel):
-    judul: str | None = Field(default=None, min_length=2, max_length=180)
-    isi: str | None = Field(default=None, min_length=2, max_length=20000)
-    media_id: int | None = None
-    tanggal_publikasi: str | None = None
-    status: str | None = Field(default=None, pattern="^(draft|published|arsip)$")
-
-
-@admin_router.patch("/berita/{berita_id}")
-def ubah_berita(
-    berita_id: int,
-    payload: BeritaUpdate,
-    admin=Depends(require_roles(ROLES_KONTEN)),
-    db: Session = Depends(get_db),
-):
-    b = db.get(BeritaItem, berita_id)
-    if not b:
-        raise HTTPException(404, "Berita tidak ditemukan.")
-    fset = payload.model_fields_set
-    if payload.judul is not None:
-        b.judul = payload.judul.strip()
-    if payload.isi is not None:
-        b.isi = payload.isi.strip()
-    if "media_id" in fset and payload.media_id is not None:
-        if not db.get(MediaAsset, payload.media_id):
-            raise HTTPException(404, "Gambar berita tidak ditemukan.")
-        b.media_id = payload.media_id
-    if "tanggal_publikasi" in fset:
-        b.tanggal_publikasi = _parse_tanggal(payload.tanggal_publikasi)
-    if payload.status is not None:
-        b.status = payload.status
-    b.updated_at = utcnow()
-    catat_audit(db, admin, "UBAH_BERITA", target=f"berita:{b.id}",
-                detail=f"status={b.status}")
-    db.commit()
-    return _serialize_berita_admin(b)
-
-
-@admin_router.delete("/berita/{berita_id}")
-def hapus_berita(
-    berita_id: int,
-    admin=Depends(require_roles(ROLES_KONTEN)),
-    db: Session = Depends(get_db),
-):
-    b = db.get(BeritaItem, berita_id)
-    if not b:
-        raise HTTPException(404, "Berita tidak ditemukan.")
-    catat_audit(db, admin, "HAPUS_BERITA", target=f"berita:{b.id}")
-    db.delete(b)
-    db.commit()
-    return {"status": "ok", "pesan": "Berita dihapus (gunakan status 'arsip' untuk menyembunyikan tanpa menghapus)."}
-
+# Fitur berita dihentikan: CRUD berita admin dihapus dari API. Data berita lama
+# tetap ada di database dan tetap dilepas rujukannya saat media dihapus.
 
 # ------------------------------------------------------- struktur kepengurusan
 def _serialize_struktur_admin(s: StrukturOrganisasi) -> dict:

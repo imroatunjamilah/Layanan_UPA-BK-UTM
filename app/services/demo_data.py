@@ -14,12 +14,14 @@ Menghasilkan:
       (menunggu_keputusan / disetujui / selesai_ditindaklanjuti),
     * dua contoh percakapan (termasuk satu eskalasi krisis yang konsisten
       dengan status antrean 'perlu_ditinjau_segera').
-- 6 berita dan 5 event demo (status published) untuk mengisi beranda.
+- 5 event demo (status published) untuk mengisi beranda. Berita tidak lagi
+  dibuat (fitur berita dihentikan); data berita demo lama tetap dibersihkan
+  oleh hapus_data_demo.
 
 Penanda pembersihan (marker):
 - Registrasi demo: kolom `nim` berawalan "DEMO-".
 - Akun demo     : kolom `email` berdomain "@demo.upabk.id".
-- Berita/event  : kolom `is_demo` = True (migrasi aditif).
+- Event demo    : kolom `is_demo` = True (migrasi aditif).
 
 Semua nama/NIM/kontak SEPENUHNYA FIKTIF dan dibuat deterministik (tanpa random)
 agar jumlah hasil selalu persis 5/10/20 dan dapat diuji otomatis.
@@ -135,46 +137,6 @@ KLIEN = [
     ("Taufik Hidayat (Umum)", "umum", None, None, "Laki-laki",
      "Konseling Individu", "Rabu", "Pagi (08.00-11.00)",
      "Stres pekerjaan berkepanjangan, ingin konsultasi manajemen stres."),
-]
-
-# ---------------------------------------------------------------- berita & event demo
-# (judul, isi, offset_hari_publikasi) - berita demo berstatus published.
-DEMO_BERITA = [
-    ("UPA BK UTM Resmi Meluncurkan Layanan Konseling Daring",
-     "Layanan konseling daring UPA BK UTM kini dapat diakses mahasiswa, dosen, dan "
-     "civitas akademika melalui situs resmi. Pendaftaran dilakukan mandiri, diikuti "
-     "skrining awal, dan pendampingan awal berbasis asisten obrolan sebelum sesi "
-     "dengan konselor profesional. Seluruh proses dijaga kerahasiaannya. (Berita demo)",
-     -45),
-    ("Seminar Kesehatan Mental: Kenali Tanda Early Burnout",
-     "UPA BK UTM menghadirkan seminar kesehatan mental bertema mengenali tanda-tanda "
-     "awal kelelahan akademik (burnout). Acara terbuka bagi seluruh mahasiswa dan "
-     "menampilkan praktisi psikologi klinis sebagai narasumber. (Berita demo)",
-     -30),
-    ("Layanan Konseling Kelompok Dibuka untuk Semester Ini",
-     "Konseling kelompok semester ini menyediakan kelompok pengembangan diri, "
-     "manajemen stres menjelang ujian, dan adaptasi mahasiswa baru. Kuota tiap "
-     "kelompok terbatas; pendaftaran melalui menu Pendaftaran di situs UPA BK. "
-     "(Berita demo)",
-     -21),
-    ("Tips Menjaga Kesehatan Mental di Tengah Kesibukan Kuliah",
-     "Tim UPA BK merangkum beberapa kebiasaan sederhana yang membantu menjaga "
-     "kesejahteraan psikologis: pola tidur teratur, jeda istirahat di antara sesi "
-     "belajar, aktivitas fisik ringan, serta tidak ragu meminta bantuan ketika "
-     "merasa kewalahan. (Berita demo)",
-     -14),
-    ("Kerja Sama UPA BK dengan Fakultas: Penjangkauan Proaktif",
-     "UPA BK UTM menjalin kerja sama dengan fakultas untuk penjangkauan proaktif "
-     "mahasiswa yang menunjukkan penurunan kesejahteraan akademik. Pendekatan "
-     "dilakukan secara ramah, rahasia, dan mengutamakan kesukarelaan mahasiswa. "
-     "(Berita demo)",
-     -7),
-    ("Peringatan Bulan Kesehatan Jiwa: Cek Kondisi Anda Sekarang",
-     "Dalam rangka bulan kesehatan jiwa, UPA BK mengajak civitas akademika melakukan "
-     "pemeriksaan kondisi psikologis melalui skrining kesehatan mental yang tersedia di situs "
-     "ini. Hasil skrining bersifat rahasia dan hanya ditinjau petugas berwenang. "
-     "(Berita demo)",
-     -2),
 ]
 
 # (judul, deskripsi, offset_hari_mulai, durasi_hari, lokasi) - event demo published.
@@ -384,7 +346,6 @@ def isi_data_demo(db: Session) -> dict:
     jumlah_jadwal = 0
     jumlah_laporan = 0
     jumlah_rekomendasi = 0
-    jumlah_berita = 0
     jumlah_event = 0
 
     for idx, (nama, status_pengguna, fakultas, prodi, jk, layanan, hari, waktu, keluhan) in enumerate(KLIEN):
@@ -629,18 +590,6 @@ def isi_data_demo(db: Session) -> dict:
 
         jumlah_reg += 1
 
-    # ---- Berita demo (published, is_demo=True) --------------------------
-    for judul, isi, offset in DEMO_BERITA:
-        db.add(BeritaItem(
-            judul=judul,
-            isi=isi,
-            tanggal_publikasi=hari_ini + timedelta(days=offset),
-            status="published",
-            is_demo=True,
-            created_by=admin_utama.id if admin_utama else None,
-        ))
-        jumlah_berita += 1
-
     # ---- Event demo (published, is_demo=True) ---------------------------
     for judul, deskripsi, offset, durasi, lokasi in DEMO_EVENTS:
         mulai = hari_ini + timedelta(days=offset)
@@ -667,7 +616,6 @@ def isi_data_demo(db: Session) -> dict:
             "jadwal": jumlah_jadwal,
             "laporan": jumlah_laporan,
             "rekomendasi_tindak_lanjut": jumlah_rekomendasi,
-            "berita": jumlah_berita,
             "event": jumlah_event,
         },
         "akun": akun,

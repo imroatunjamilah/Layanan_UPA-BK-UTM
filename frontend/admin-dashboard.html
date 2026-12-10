@@ -74,7 +74,7 @@
           <button class="hub-card" data-hub="beranda" type="button">
             <span class="hub-ico">🌐</span>
             <span class="hub-judul">Konten Website</span>
-            <span class="hub-desc">Profil, visi-misi, kepengurusan, grafik, berita &amp; event, tampilan</span>
+            <span class="hub-desc">Profil, visi-misi, kepengurusan, grafik, event, tampilan</span>
           </button>
         </div>
       </section>
@@ -548,7 +548,7 @@
         <h2 class="section">Manajemen Konten Website</h2>
         <p class="sub">
           Kelola seluruh informasi halaman publik tanpa menyentuh kode: profil, visi-misi,
-          berita, event, informasi layanan, hingga tampilan. Konten berstatus
+          event dengan gambar, informasi layanan, hingga tampilan. Konten berstatus
           <strong>draft</strong> tidak tampil di publik hingga dipublikasikan; gunakan
           <strong>Pratinjau</strong> untuk melihat hasilnya lebih dulu.
         </p>
@@ -558,7 +558,7 @@
           <button id="kw-tab-layanan" type="button">Layanan &amp; Kontak</button>
           <button id="kw-tab-struktur" type="button">Kepengurusan</button>
           <button id="kw-tab-grafik" type="button">Grafik Statistik</button>
-          <button id="kw-tab-beritaevent" type="button">Berita &amp; Event</button>
+          <button id="kw-tab-event" type="button">Event &amp; Gambar</button>
           <button id="kw-tab-tampilan" type="button">Tampilan &amp; Publikasi</button>
         </div>
 
@@ -694,35 +694,19 @@
           <p id="grafik-empty" class="sub hidden" style="margin-top:12px;">Belum ada data grafik.</p>
         </div>
 
-        <!-- C: Berita & Event (satu menu gabungan) -->
-        <div class="kw-panel hidden" id="kw-beritaevent">
-        <div class="card" id="kw-berita" style="margin-bottom:16px;">
-          <h3 style="margin-top:0;">Berita &amp; Artikel</h3>
-          <div class="filter-grid">
-            <div class="field"><label for="b-judul">Judul berita</label><input type="text" id="b-judul" placeholder="mis. UPA BK Buka Layanan Chatbot"></div>
-            <div class="field"><label for="b-tanggal">Tanggal publikasi</label><input type="date" id="b-tanggal"></div>
-            <div class="field"><label for="b-media">Gambar berita</label><select id="b-media"><option value="">Tanpa gambar</option></select></div>
-            <div class="field"><label for="b-status">Status</label>
-              <select id="b-status">
-                <option value="draft">Draft (belum tayang)</option>
-                <option value="published">Published (tayang)</option>
-              </select>
-            </div>
-            <div class="field" style="grid-column:1/-1;"><label for="b-isi">Isi berita</label><textarea id="b-isi" rows="4" placeholder="Tulis isi berita di sini..."></textarea></div>
-            <div class="field"><button class="btn small" id="b-add" style="width:100%;">+ Simpan Berita</button></div>
-          </div>
-          <p id="b-msg" class="form-msg" role="status" aria-live="polite"></p>
-          <div id="berita-admin-list" class="mini-list" style="margin-top:12px;"></div>
-        </div>
-
-        <div class="card" id="kw-event">
+        <!-- C: Event (satu menu, lengkap dengan gambar) -->
+        <div class="kw-panel hidden" id="kw-event">
+        <div class="card" id="kw-event-card">
           <h3 style="margin-top:0;">Event &amp; Kegiatan</h3>
+          <p class="sub" style="margin-top:-6px;">
+            Event yang dipublikasikan tampil di beranda beserta gambarnya.
+            Pilih file foto langsung di bawah - tidak perlu unggah terpisah.
+          </p>
           <div class="filter-grid">
             <div class="field"><label for="e-judul">Judul event</label><input type="text" id="e-judul" placeholder="mis. Seminar Kesehatan Mental"></div>
             <div class="field"><label for="e-mulai">Tanggal mulai</label><input type="date" id="e-mulai"></div>
             <div class="field"><label for="e-selesai">Tanggal selesai (opsional)</label><input type="date" id="e-selesai"></div>
             <div class="field"><label for="e-lokasi">Lokasi</label><input type="text" id="e-lokasi" placeholder="mis. Aula UTM"></div>
-            <div class="field"><label for="e-media">Gambar kegiatan</label><select id="e-media"><option value="">Tanpa gambar</option></select></div>
             <div class="field"><label for="e-status">Status</label>
               <select id="e-status">
                 <option value="draft">Draft (belum tayang)</option>
@@ -731,7 +715,20 @@
               </select>
             </div>
             <div class="field"><label for="e-deskripsi">Deskripsi</label><textarea id="e-deskripsi" rows="2"></textarea></div>
+            <div class="field" style="grid-column:1/-1;">
+              <label for="e-file">Gambar kegiatan (bisa langsung masukkan foto)</label>
+              <input type="file" id="e-file" accept="image/png,image/jpeg,image/webp,image/gif">
+              <img id="e-preview" class="hidden" alt="Pratinjau gambar kegiatan"
+                   style="margin-top:8px;max-height:180px;max-width:100%;border-radius:10px;display:block;">
+              <button class="btn ghost small hidden" id="e-hapus-gambar" type="button" style="margin-top:6px;">Hapus gambar terpasang</button>
+              <p class="sub" style="margin:6px 0 0;">
+                Format PNG/JPG/WebP/GIF. Foto dari kamera ponsel otomatis diperkecil
+                sebelum dikirim. Saat mengedit event: biarkan kosong bila gambar tidak
+                ingin diganti.
+              </p>
+            </div>
             <div class="field"><button class="btn small" id="e-add" style="width:100%;">+ Tambah Event</button></div>
+            <div class="field hidden"><button class="btn ghost small" id="e-batal-edit" style="width:100%;">Batal Edit</button></div>
           </div>
           <p id="e-msg" class="form-msg" role="status" aria-live="polite"></p>
           <div id="event-admin-list" class="mini-list" style="margin-top:12px;"></div>
@@ -772,14 +769,13 @@
           <h3 style="margin-top:18px;">Urutan &amp; Tampilan Bagian Beranda</h3>
           <div class="filter-grid">
             <div class="field" style="grid-column:1/-1;">
-              <label for="kw-urutan">Urutan bagian (dipisah koma: tentang, layanan, struktur, grafik, berita, event)</label>
-              <input type="text" id="kw-urutan" value="tentang,layanan,struktur,grafik,berita,event">
+              <label for="kw-urutan">Urutan bagian (dipisah koma: tentang, layanan, struktur, grafik, event)</label>
+              <input type="text" id="kw-urutan" value="tentang,layanan,struktur,grafik,event">
             </div>
             <div class="field"><label><input type="checkbox" id="kw-tampil-tentang"> Tampilkan bagian Tentang</label></div>
             <div class="field"><label><input type="checkbox" id="kw-tampil-layanan"> Tampilkan bagian Layanan</label></div>
             <div class="field"><label><input type="checkbox" id="kw-tampil-struktur"> Tampilkan bagian Kepengurusan</label></div>
             <div class="field"><label><input type="checkbox" id="kw-tampil-grafik"> Tampilkan bagian Grafik</label></div>
-            <div class="field"><label><input type="checkbox" id="kw-tampil-berita"> Tampilkan bagian Berita</label></div>
             <div class="field"><label><input type="checkbox" id="kw-tampil-event"> Tampilkan bagian Event</label></div>
             <div class="field">
               <button class="btn small" id="kw-tampil-save" style="width:100%;">Simpan Urutan &amp; Tampilan</button>
@@ -1043,6 +1039,6 @@
 
   <script src="/static/js/common.js?v=3"></script>
   <script src="/static/js/admin.js?v=12"></script>
-  <script src="/static/js/admin2.js?v=8"></script>
+  <script src="/static/js/admin2.js?v=9"></script>
 </body>
 </html>
