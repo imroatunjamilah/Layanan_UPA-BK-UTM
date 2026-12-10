@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard Admin - UPA BK UTM</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=11">
+  <link rel="stylesheet" href="/static/css/style.css?v=12">
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
 </head>
 <body>
@@ -147,6 +147,14 @@
             <div><span class="k">Status:</span> <span id="wa-status-badge">-</span></div>
           </div>
           <p class="sub" id="wa-ket" style="margin-top:6px;"></p>
+          <p class="sub" style="margin-top:6px;">
+            <strong>Langkah mengaktifkan kirim WA nyata:</strong>
+            1) Daftar di <strong>fonnte.com</strong>, hubungkan nomor WhatsApp petugas lalu ambil tokennya.
+            2) Isi environment aplikasi: <code>WA_PROVIDER=fonnte</code> dan <code>WA_API_TOKEN</code>.
+            3) Restart aplikasi (deploy).
+            4) Kirim pesan uji di bawah ke nomor Anda sendiri.
+            Selama masih "Mock/demo", pesan hanya dicatat di log server dan <strong>tidak sampai</strong> ke WhatsApp penerima.
+          </p>
           <div class="actions-row">
             <input type="text" id="wa-test-nomor" placeholder="Nomor uji, mis. 08123456789" maxlength="30"
                    style="max-width:260px;">
@@ -590,13 +598,13 @@
             <div class="field"><label for="sk-jabatan">Jabatan</label><input type="text" id="sk-jabatan" placeholder="mis. Kepala UPA BK"></div>
             <div class="field"><label for="sk-unit">Unit / bidang (opsional)</label><input type="text" id="sk-unit" placeholder="mis. Bidang Konseling"></div>
             <div class="field">
-              <label for="sk-level">Tingkat (1 = paling atas)</label>
+              <label for="sk-level">Tingkat (susunan atas ke bawah di beranda)</label>
               <select id="sk-level">
-                <option value="1">Tingkat 1 - Pimpinan tertinggi</option>
-                <option value="2">Tingkat 2</option>
-                <option value="3">Tingkat 3</option>
-                <option value="4">Tingkat 4</option>
-                <option value="5">Tingkat 5</option>
+                <option value="1">Tingkat 1 - Pimpinan tertinggi (Ketua/Kepala)</option>
+                <option value="2">Tingkat 2 - Wakil, Sekretaris, Bendahara</option>
+                <option value="3">Tingkat 3 - Koordinator / Kepala Bidang</option>
+                <option value="4">Tingkat 4 - Anggota / Staf</option>
+                <option value="5">Tingkat 5 - Lainnya</option>
               </select>
             </div>
             <div class="field"><label for="sk-foto">Foto (opsional)</label><select id="sk-foto"><option value="">Tanpa foto</option></select></div>
@@ -604,6 +612,14 @@
             <div class="field"><button class="btn small" id="sk-add" style="width:100%;">+ Tambah Anggota</button></div>
           </div>
           <p id="sk-msg" class="form-msg" role="status" aria-live="polite"></p>
+          <p class="sub" style="margin-top:8px;">
+            Beranda menampilkan susunan bertingkat atas ke bawah dengan garis + panah penghubung
+            menurut Tingkat. Bila susunan tampak datar, gunakan tombol di bawah lalu sesuaikan
+            bila ada jabatan yang kurang pas.
+          </p>
+          <div style="margin-top:6px;margin-bottom:6px;">
+            <button class="btn ghost small" id="sk-auto">Susun tingkat otomatis dari jabatan</button>
+          </div>
           <div style="overflow-x:auto;margin-top:12px;">
             <table class="data" id="struktur-table">
               <thead><tr><th>#</th><th>Nama</th><th>Jabatan</th><th>Tingkat</th><th>Unit</th><th>Foto</th><th>Tampil</th><th>Tata Letak</th><th>Aksi</th></tr></thead>
@@ -1026,7 +1042,7 @@
   </footer>
 
   <script src="/static/js/common.js?v=3"></script>
-  <script src="/static/js/admin.js?v=11"></script>
-  <script src="/static/js/admin2.js?v=7"></script>
+  <script src="/static/js/admin.js?v=12"></script>
+  <script src="/static/js/admin2.js?v=8"></script>
 </body>
 </html>

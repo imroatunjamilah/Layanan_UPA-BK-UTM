@@ -29,18 +29,18 @@ WAKTU = [
 ]
 
 # ---- Fakultas Universitas Trunojoyo Madura (kode baku + nama lengkap) ----
-# Penulisan dipakai seragam di statistik & grafik: FKIS (bukan FKis) dan
-# FISIB (bukan FISIP).
+# Sesuai keterangan UPA BK (2026): UTM punya 8 fakultas. Fakultas Kedokteran
+# ditulis FK (bukan FKIK), dan tidak ada Fakultas Ilmu Pemerintahan. Penulisan
+# dipakai seragam di statistik & grafik: FKIS (bukan FKis) dan FISIB (bukan FISIP).
 FAKULTAS_NAMA = [
     ("FH", "Fakultas Hukum"),
     ("FEB", "Fakultas Ekonomi dan Bisnis"),
     ("FP", "Fakultas Pertanian"),
     ("FT", "Fakultas Teknik"),
     ("FISIB", "Fakultas Ilmu Sosial dan Ilmu Budaya"),
-    ("FIP", "Fakultas Ilmu Pemerintahan"),
     ("FKIP", "Fakultas Keguruan dan Ilmu Pendidikan"),
-    ("FKIK", "Fakultas Kedokteran dan Ilmu Kesehatan"),
     ("FKIS", "Fakultas Keislaman"),
+    ("FK", "Fakultas Kedokteran"),
 ]
 
 FAKULTAS = [kode for kode, _nama in FAKULTAS_NAMA]
@@ -58,16 +58,21 @@ FAKULTAS_ALIASES = {
     "FKIS-UTM": "FKIS",
     "FAKULTAS KEISLAMAN": "FKIS",
     "FAKULTAS ILMU KEISLAMAN": "FKIS",
-    "FAKULTAS KEDOKTERAN DAN ILMU KESEHATAN": "FKIK",
-    "FAKULTAS KEDOKTERAN DAN ILMU KESEHATAN (FKIK)": "FKIK",
-    "FAKULTAS KEDOKTERAN": "FKIK",
-    "FAKULTAS KESEHATAN": "FKIK",
+    # Data lama memakai FKIK; kode baku kini FK (Fakultas Kedokteran).
+    "FK": "FK",
+    "FK UTM": "FK",
+    "FKIK": "FK",
+    "FKIK-UTM": "FK",
+    "FAKULTAS KEDOKTERAN DAN ILMU KESEHATAN": "FK",
+    "FAKULTAS KEDOKTERAN DAN ILMU KESEHATAN (FKIK)": "FK",
+    "FAKULTAS KEDOKTERAN DAN ILMU KESEHATAN (FK)": "FK",
+    "FAKULTAS KEDOKTERAN": "FK",
+    "FAKULTAS KESEHATAN": "FK",
     "FAKULTAS HUKUM": "FH",
     "FAKULTAS EKONOMI DAN BISNIS": "FEB",
     "FAKULTAS EKONOMI": "FEB",
     "FAKULTAS PERTANIAN": "FP",
     "FAKULTAS TEKNIK": "FT",
-    "FAKULTAS ILMU PEMERINTAHAN": "FIP",
     "FAKULTAS KEGURUAN DAN ILMU PENDIDIKAN": "FKIP",
 }
 

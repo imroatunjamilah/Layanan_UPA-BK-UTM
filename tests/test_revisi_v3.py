@@ -287,7 +287,8 @@ def test_dass21_instrumen_tidak_berubah(client):
     res = client.get("/api/dass21/questions").json()
     assert len(res["pertanyaan"]) == 21
     assert res["pertanyaan"][0]["no"] == 1
-    assert "sulit untuk menjadi tenang" in res["pertanyaan"][0]["teks"].lower()
+    # Redaksi mengikuti form resmi UPA BK (soal 1: marah karena hal sepele).
+    assert "marah karena hal-hal sepele" in res["pertanyaan"][0]["teks"].lower()
     assert [o["nilai"] for o in res["opsi"]] == [0, 1, 2, 3]
     assert res["opsi"][0]["label"] == "Tidak sama sekali"
 

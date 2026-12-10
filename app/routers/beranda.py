@@ -932,6 +932,61 @@ def hapus_struktur(
     return {"status": "ok"}
 
 
+def _tebak_level_jabatan(jabatan: str) -> int:
+    """Tebak tingkat (level) dari kata kunci jabatan; 1 = pimpinan tertinggi.
+
+    Ketua/Kepala -> 1, Wakil & Sekretaris/Bendahara -> 2, Koordinator/Bidang/
+    Divisi -> 3, lainnya (anggota/staf/komisi) -> 4.
+    """
+    j = (jabatan or "").lower().strip()
+    if not j:
+        return 4
+    if "wakil" in j or "wasek" in j:
+        return 2
+    if "ketua" in j or "kepala upa" in j:
+        return 1
+    if "sekretaris" in j or "bendahara" in j:
+        return 2
+    if (
+        "koordinator" in j or "koor" in j or "bidang" in j or "divisi" in j
+        or "kepala sub" in j or "penanggung jawab" in j
+    ):
+        return 3
+    return 4
+
+
+@admin_router.post("/struktur/auto-level")
+def susun_level_struktur(
+    admin=Depends(require_roles(ROLES_KONTEN)),
+    db: Session = Depends(get_db),
+):
+    """Susun tingkat (level) SEMUA anggota kepengurusan otomatis dari jabatan.
+
+    Diperlukan ketika data lama masuk semuanya dengan Tingkat 1 sehingga
+    beranda tampak datar tanpa susunan menurun. Hasil tetap dapat diubah
+    manual per anggota lewat kolom Tingkat.
+    """
+    rows = (
+        db.query(StrukturOrganisasi)
+        .order_by(StrukturOrganisasi.level.asc(), StrukturOrganisasi.urutan.asc())
+        .all()
+    )
+    diubah = 0
+    for s in rows:
+        lv = _tebak_level_jabatan(s.jabatan)
+        if lv != (s.level or 1):
+            s.level = lv
+            diubah += 1
+    catat_audit(db, admin, "AUTO_LEVEL_STRUKTUR", target="struktur",
+                detail=f"diubah={diubah}")
+    db.commit()
+    return {
+        "ok": True,
+        "diubah": diubah,
+        "items": [_serialize_struktur_admin(s) for s in rows],
+    }
+
+
 # ------------------------------------------------------- grafik statistik beranda
 def _serialize_grafik_admin(g: GrafikData) -> dict:
     return {

@@ -36,8 +36,11 @@ def load_system_prompt() -> str:
     return _cached_prompt
 
 
-def get_provider() -> LLMProvider:
-    """Memilih penyedia LLM sesuai konfigurasi, dengan fallback aman ke mock."""
+_provider: LLMProvider | None = None
+
+
+def _build_provider() -> LLMProvider:
+    """Menyusun penyedia LLM sesuai konfigurasi (dipanggil sekali)."""
     if settings.LLM_PROVIDER == "openai_compatible":
         if not settings.LLM_ALLOW_EXTERNAL:
             logger.warning(
@@ -58,6 +61,20 @@ def get_provider() -> LLMProvider:
             timeout_seconds=settings.LLM_TIMEOUT,
         )
     return MockLLMProvider()
+
+
+def get_provider() -> LLMProvider:
+    """Memilih penyedia LLM sesuai konfigurasi, dengan fallback aman ke mock.
+
+    Instance di-cache (dibuat sekali) agar state penyedia mock - rotasi balasan
+    dan penanda anti-pengulangan - bertahan antar permintaan sehingga obrolan
+    tidak terasa berulang. Konfigurasi dibaca saat build; perubahan environment
+    berlaku setelah restart aplikasi (normal untuk deployment).
+    """
+    global _provider
+    if _provider is None:
+        _provider = _build_provider()
+    return _provider
 
 
 def generate_reply(history: list[dict]) -> tuple[str, str | None]:

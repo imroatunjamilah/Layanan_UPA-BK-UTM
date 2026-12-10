@@ -1038,6 +1038,17 @@
     } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
   }
 
+  document.getElementById("sk-auto").addEventListener("click", async () => {
+    const msg = document.getElementById("sk-msg");
+    if (!confirm("Susun tingkat SEMUA anggota otomatis dari jabatan?\nKetua/Kepala = 1, Wakil/Sekretaris/Bendahara = 2, Koordinator/Bidang = 3, lainnya = 4.")) return;
+    setMsg(msg, "Menyusun tingkat...", "info");
+    try {
+      const r = await upa.api("/api/admin/struktur/auto-level", { method: "POST" }, null);
+      setMsg(msg, `Tingkat disusun otomatis (${r.diubah} anggota diperbarui). Beranda kini menampilkan susunan bertingkat - sesuaikan bila ada yang kurang pas.`, "ok");
+      await loadStruktur();
+    } catch (err) { setMsg(msg, "Gagal: " + err.message, "err"); }
+  });
+
   document.getElementById("sk-add").addEventListener("click", async () => {
     const msg = document.getElementById("sk-msg");
     const nama = document.getElementById("sk-nama").value.trim();

@@ -588,11 +588,14 @@
     }
   })();
 
-  async function openSchedModal(regId, jadwal) {
+  async function openSchedModal(regId, jadwal, opts) {
     // jadwal (opsional) = objek sesi terkonfirmasi dari detail kasus untuk
     // penjadwalan ulang; tanpa jadwal berarti membuat sesi baru.
+    // opts.sesiTambahan = true saat menambah sesi lanjutan terpisah di samping
+    // sesi aktif yang sudah ada (izin khusus di sisi server).
     state.schedRegId = regId;
     state.schedEditId = jadwal ? jadwal.id : null;
+    state.schedTambahan = !!(opts && opts.sesiTambahan);
     const msg = document.getElementById("sc-msg");
     msg.textContent = ""; msg.className = "form-msg";
     let kasus = {};
@@ -654,6 +657,7 @@
       metode: document.getElementById("sc-metode").value,
       lokasi: document.getElementById("sc-lokasi").value.trim() || null,
       catatan: document.getElementById("sc-catatan").value.trim() || null,
+      sesi_tambahan: !!state.schedTambahan,
     };
     setMsg(msg, "Menyimpan jadwal...", "info");
     try {
@@ -886,7 +890,11 @@
       <div class="detail-section">
         <h4>Jadwal konseling terkonfirmasi</h4>
         ${renderJadwalList(d)}
-        <button class="btn small" id="dj-add" style="margin-top:8px;">+ Jadwalkan sesi baru</button>
+        <div class="actions-row" style="margin-top:8px;gap:8px;">
+          <button class="btn small" id="dj-add">${jadwalAktif ? "Jadwalkan ulang sesi aktif" : "+ Jadwalkan sesi baru"}</button>
+          ${jadwalAktif ? '<button class="btn ghost small" id="dj-add-extra">+ Tambah sesi lanjutan</button>' : ""}
+        </div>
+        ${jadwalAktif ? '<p class="sub">Sesi aktif hanya boleh satu per kasus - tombol utama mengubah sesi aktif tanpa membuat jadwal ganda.</p>' : ""}
       </div>
 
       <div class="detail-section">
@@ -975,7 +983,9 @@
   function renderJadwalList(d) {
     const items = d.jadwal || [];
     if (!items.length) return `<p class="sub">Belum ada sesi dikonfirmasi. Gunakan tombol di bawah untuk menjadwalkan.</p>`;
-    return `<div class="jadwal-list">${items.map((j) => `
+    const aktif = items.filter((j) => j.status === "terjadwal" || j.status === "ditunda");
+    const riwayat = items.filter((j) => j.status !== "terjadwal" && j.status !== "ditunda");
+    const baris = (j) => `
       <div class="jadwal-row st-${esc(j.status)}">
         <div>
           <strong>${esc(j.hari)}, ${fmtTanggalID(j.tanggal)}</strong> -
@@ -991,14 +1001,32 @@
             <button class="btn ghost small" data-js="selesai" data-id="${j.id}">Tandai selesai</button>
             <button class="btn ghost small" data-js="batal" data-id="${j.id}">Batalkan</button>
             <button class="btn danger small" data-js="hapus" data-id="${j.id}">Hapus</button>`
-          : `<button class="btn ghost small" data-js="aktif" data-id="${j.id}">Aktifkan kembali</button>`}
+          : `${j.status === "dibatalkan" ? `<button class="btn ghost small" data-js="aktif" data-id="${j.id}">Aktifkan kembali</button>` : ""}
+            <button class="btn danger small" data-js="hapus" data-id="${j.id}">Hapus</button>`}
         </div>
-      </div>`).join("")}</div>`;
+      </div>`;
+    let html = `<h4>Jadwal aktif</h4>`;
+    html += aktif.length
+      ? `<div class="jadwal-list">${aktif.map(baris).join("")}</div>`
+      : `<p class="sub">Belum ada sesi aktif.</p>`;
+    if (riwayat.length) {
+      html += `<h4 class="riwayat-judul">Riwayat sesi sebelumnya (${riwayat.length})</h4>`
+        + `<p class="sub">Arsip sesi yang selesai/dibatalkan/diganti - tidak ikut kalender dan tidak dihitung sebagai jadwal berjalan.</p>`
+        + `<div class="jadwal-list jadwal-riwayat">${riwayat.map(baris).join("")}</div>`;
+    }
+    return html;
   }
 
   function bindScheduleSection(d) {
     const addBtn = document.getElementById("dj-add");
-    if (addBtn) addBtn.addEventListener("click", () => openSchedModal(d.id));
+    if (addBtn) addBtn.addEventListener("click", () => {
+      // Ada sesi aktif? Tombol utama berarti JADWALKAN ULANG sesi itu (ubah),
+      // bukan membuat jadwal kedua yang tampak seperti penjadwalan ganda.
+      const aktif = (d.jadwal || []).find((j) => j.status === "terjadwal" || j.status === "ditunda");
+      openSchedModal(d.id, aktif || null);
+    });
+    const extraBtn = document.getElementById("dj-add-extra");
+    if (extraBtn) extraBtn.addEventListener("click", () => openSchedModal(d.id, null, { sesiTambahan: true }));
     document.querySelectorAll("#detail-body button[data-js]").forEach((btn) => {
       btn.addEventListener("click", async (ev) => {
         ev.stopPropagation();
@@ -1025,8 +1053,15 @@
             await upa.api(`/api/admin/schedule/${id}`, { method: "DELETE" }, null);
           } else {
             const status = act === "selesai" ? "selesai" : act === "batal" ? "dibatalkan" : "terjadwal";
+            const body = { status };
+            if (act === "aktif") {
+              const lain = (d.jadwal || []).find((x) => x.id !== id
+                && (x.status === "terjadwal" || x.status === "ditunda"));
+              if (lain && !confirm(`Sesi aktif lain (${lain.tanggal}) akan DIBATALKAN dan diganti sesi ini. Lanjutkan?`)) return;
+              if (lain) body.ganti_jadwal_id = lain.id;
+            }
             await upa.api(`/api/admin/schedule/${id}`, {
-              method: "PATCH", body: JSON.stringify({ status }),
+              method: "PATCH", body: JSON.stringify(body),
             }, null);
           }
           await openDetail(d.id);

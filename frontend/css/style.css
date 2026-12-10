@@ -402,6 +402,13 @@ table.data tr.rowlink:hover { background: var(--primary-soft); }
 .jadwal-row.st-dibatalkan { opacity: 0.55; }
 .jadwal-act { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .jadwal-list { margin-bottom: 4px; }
+/* Riwayat sesi pada detail kasus - arsip redup, jelas beda dari jadwal aktif */
+.riwayat-judul { margin: 14px 0 4px; }
+.jadwal-riwayat { opacity: 0.75; }
+.jadwal-riwayat .jadwal-row {
+  background: #f8fafc; border-left: 3px solid #cbd5e1; font-size: 0.85rem;
+}
+.jadwal-riwayat .jadwal-row .jadwal-act .btn { padding: 4px 10px; font-size: 0.8rem; }
 .sc-urgensi { padding: 8px 12px; border-radius: 8px; font-size: 0.85rem; margin: 0 0 10px; }
 .sc-urgensi.urg-darurat { background: var(--danger-soft); color: var(--danger); border: 1px solid #E57368; }
 .sc-urgensi.urg-tinggi { background: var(--warn-soft); color: var(--warn); border: 1px solid #E8930C; }

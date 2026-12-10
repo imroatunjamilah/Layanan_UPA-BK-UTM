@@ -521,7 +521,7 @@ def test_statistik_semua_jenis_dari_data_aktual(client, db, admin_headers):
     res = client.get("/api/admin/statistik?jenis=fakultas", headers=admin_headers)
     seri = {x["label"]: x["jumlah"] for x in res.json()["seri"]}
     assert seri.get("FT") == 1
-    assert seri.get("FKIK") == 1
+    assert seri.get("FK") == 1  # kode baku Fakultas Kedokteran (bukan FKIK)
 
     res2 = client.get("/api/admin/statistik?jenis=status_pengguna", headers=admin_headers)
     seri2 = {x["label"].lower(): x["jumlah"] for x in res2.json()["seri"]}

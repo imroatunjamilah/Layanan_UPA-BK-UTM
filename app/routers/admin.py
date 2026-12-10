@@ -149,7 +149,14 @@ class AssignPetugas(BaseModel):
 
 
 class ScheduleCreate(BaseModel):
-    """Buat sesi konseling terkonfirmasi (jadwal final, bukan preferensi)."""
+    """Buat sesi konseling terkonfirmasi (jadwal final, bukan preferensi).
+
+    - `ganti_jadwal_id`: opsional, id sesi aktif yang DIGANTI sesi baru ini
+      (alur penjadwalan ulang). Sesi lama otomatis dibatalkan dengan catatan
+      penggantian sehingga tidak tampak seperti dua penjadwalan berbeda.
+    - `sesi_tambahan`: set True hanya untuk menambah sesi lanjutan terpisah
+      di samping sesi aktif yang sudah ada.
+    """
 
     registration_id: int
     petugas_id: int
@@ -159,10 +166,17 @@ class ScheduleCreate(BaseModel):
     metode: str = Field(default="Tatap Muka", max_length=30)
     lokasi: str | None = Field(default=None, max_length=200)
     catatan: str | None = Field(default=None, max_length=2000)
+    ganti_jadwal_id: int | None = None
+    sesi_tambahan: bool = False
 
 
 class ScheduleUpdate(BaseModel):
-    """Ubah jadwal sesi - hanya kolom yang dikirim yang diubah."""
+    """Ubah jadwal sesi - hanya kolom yang dikirim yang diubah.
+
+    `ganti_jadwal_id`: opsional - saat sesi ini menjadi/ditahap aktif, sesi
+    aktif lain milik kasus yang sama dengan id tersebut otomatis dibatalkan
+    (alur 'Aktifkan kembali' agar tidak muncul dua sesi aktif sekaligus).
+    """
 
     petugas_id: int | None = None
     tanggal: date | None = None
@@ -172,6 +186,7 @@ class ScheduleUpdate(BaseModel):
     lokasi: str | None = Field(default=None, max_length=200)
     catatan: str | None = Field(default=None, max_length=2000)
     status: str | None = None
+    ganti_jadwal_id: int | None = None
 
 
 class ScheduleRemindPayload(BaseModel):
@@ -872,6 +887,14 @@ def schedule_week(
     }
 
 
+def _batalkan_diganti(sched: Schedule) -> None:
+    """Tandai sesi lama dibatalkan karena diganti penjadwalan ulang."""
+    ekstra = "Diganti oleh penjadwalan ulang - sesi baru menggantikan sesi ini."
+    sched.status = "dibatalkan"
+    sched.catatan = f"{sched.catatan} | {ekstra}" if sched.catatan else ekstra
+    sched.updated_at = utcnow()
+
+
 @router.post("/schedule", status_code=201)
 def create_schedule(
     payload: ScheduleCreate,
@@ -925,6 +948,37 @@ def create_schedule(
             f"{bentrok.tanggal.isoformat()} pukul {bentrok.jam_mulai}-{sched_service.menit_ke_hhmm(sched_service.parse_hhmm(bentrok.jam_mulai) + int(bentrok.durasi_menit or 0))} WIB. "
             "Pilih jam/konselor lain.",
         )
+
+    # ---- anti jadwal ganda: satu kasus hanya boleh punya satu sesi aktif ---
+    # Guard hanya berlaku untuk pembuatan "biasa" (tanpa penggantian/penambahan
+    # eksplisit) agar alur penjadwalan ulang & sesi lanjutan tetap bisa jalan.
+    target_ganti = None
+    if payload.ganti_jadwal_id:
+        target_ganti = db.get(Schedule, payload.ganti_jadwal_id)
+        if not target_ganti or target_ganti.registration_id != payload.registration_id:
+            raise HTTPException(404, "Jadwal lama yang akan diganti tidak ditemukan.")
+        if target_ganti.status not in sched_service.STATUS_AKTIF_JADWAL:
+            raise HTTPException(422, "Jadwal lama yang akan diganti sudah tidak aktif.")
+    if not payload.sesi_tambahan and not payload.ganti_jadwal_id:
+        lain = (
+            db.query(Schedule)
+            .filter(
+                Schedule.registration_id == payload.registration_id,
+                Schedule.status.in_(sched_service.STATUS_AKTIF_JADWAL),
+                Schedule.id != (payload.ganti_jadwal_id or -1),
+            )
+            .first()
+        )
+        if lain:
+            raise HTTPException(
+                409,
+                f"Kasus ini sudah punya sesi aktif ({lain.tanggal.isoformat()} pukul "
+                f"{lain.jam_mulai} WIB). Gunakan tombol 'Jadwalkan ulang' untuk mengubah "
+                "sesi tersebut; bila memang ingin menambah sesi terpisah (lanjutan), "
+                "gunakan tombol 'Tambah sesi lanjutan'.",
+            )
+    if target_ganti is not None:
+        _batalkan_diganti(target_ganti)
 
     sched = Schedule(
         registration_id=payload.registration_id,
@@ -1015,6 +1069,34 @@ def update_schedule(
 
     if sched.tanggal < sched_service.wib_today() and sched.status == "terjadwal":
         raise HTTPException(422, "Tanggal sesi sudah lewat; tandai sebagai selesai/dibatalkan alih-alih menggeser ke masa lalu.")
+
+    # ---- anti jadwal ganda: ganti sesi aktif lain bila diminta --------------
+    if payload.ganti_jadwal_id is not None:
+        ganti = db.get(Schedule, payload.ganti_jadwal_id)
+        if (not ganti or ganti.registration_id != sched.registration_id
+                or ganti.id == sched.id):
+            raise HTTPException(422, "Jadwal yang diganti tidak valid untuk kasus ini.")
+        if ganti.status in sched_service.STATUS_AKTIF_JADWAL:
+            _batalkan_diganti(ganti)
+            db.flush()  # agar query guard di bawah melihat status terbaru (autoflush=False)
+
+    if sched.status in sched_service.STATUS_AKTIF_JADWAL:
+        lain = (
+            db.query(Schedule)
+            .filter(
+                Schedule.registration_id == sched.registration_id,
+                Schedule.status.in_(sched_service.STATUS_AKTIF_JADWAL),
+                Schedule.id != sched.id,
+            )
+            .first()
+        )
+        if lain:
+            raise HTTPException(
+                409,
+                f"Kasus ini sudah punya sesi aktif lain ({lain.tanggal.isoformat()} pukul "
+                f"{lain.jam_mulai} WIB). Batalkan atau tandai selesai sesi itu dahulu, "
+                "atau kirim 'ganti_jadwal_id' agar sesi lama otomatis diganti.",
+            )
 
     status_aktif = sched.status in sched_service.STATUS_AKTIF_JADWAL
     if status_aktif and sched.petugas_id:
