@@ -615,6 +615,11 @@ table.data tr.rowlink:hover { background: var(--primary-soft); }
 .queue-col[data-kelompok="selesai"] { border-top: 4px solid var(--ok); }
 .queue-col[data-kelompok="dibatalkan"] { border-top: 4px solid var(--muted); }
 
+/* Kartu antrean di dalam kolom: susun vertikal agar tombol tidak menumpuk teks */
+.queue-col .queue-item { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 0; }
+.queue-col .queue-item .q-act { flex-shrink: 1; }
+.queue-col .queue-item .q-act .btn { width: 100%; }
+
 @media (max-width: 1100px) { .queue-board { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 640px) {
   .queue-board { grid-template-columns: 1fr; }
